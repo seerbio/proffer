@@ -13,6 +13,74 @@ import polars as _pl
 from scipy.sparse import block_array, csc_array, csr_array, sparray
 
 
+def edges_to_peptides(
+    edges_table: _Union[_pl.DataFrame, _pl.LazyFrame],
+    peptide_column: _Union[str, _pl.Expr] = "sequence",
+    protein_column: _Union[str, _pl.Expr] = "proteins",
+) -> _pl.LazyFrame:
+    """
+    Convert a table with a row per peptide-protein edge into a table with a row per peptide,
+    suitable for use by `build_sparse_graph`.
+
+    Parameters
+    ----------
+    edges_table: A table with a single row per edge.
+    peptide_column: a column name or `Expr` whose value is the unique identifier of the peptide
+    protein_column: a column name or `Expr` whose value is the unique identifier of the protein
+
+    Returns
+    -------
+    `polars.LazyFrame`
+    """
+    if isinstance(edges_table, _pl.DataFrame):
+        _tbl = edges_table.lazy()
+    else:
+        _tbl = edges_table
+
+    return _tbl.group_by(peptide_column).agg(_pl.col(protein_column).unique())
+
+
+def _edges_to_peptides_dict(
+    edges_table: _Union[_pl.DataFrame, _pl.LazyFrame],
+    peptide_column: _Union[str, _pl.Expr] = "sequence",
+    protein_column: _Union[str, _pl.Expr] = "proteins",
+) -> _pl.DataFrame:
+    """
+    Convert a table with a row per peptide-protein edge into a table with a row per peptide,
+    suitable for use by `build_sparse_graph`.
+
+    Parameters
+    ----------
+    edges_table: A table with a single row per edge.
+    peptide_column: a column name or `Expr` whose value is the unique identifier of the peptide
+    protein_column: a column name or `Expr` whose value is the unique identifier of the protein
+
+    Returns
+    -------
+    `polars.DataFrame`
+    """
+    if isinstance(edges_table, _pl.DataFrame):
+        _tbl = edges_table
+    else:
+        _tbl = edges_table.collect()
+
+    _tbl = _tbl.select(peptide_column, protein_column)
+
+    d = {}
+
+    for pep, prot in _tbl.rows():
+        d.setdefault(pep, set()).add(prot)
+
+    return _pl.from_records(
+        list(map(lambda p: (p[0], list(p[1])), d.items())),
+        orient="row",
+        schema=[
+            (_tbl.columns[0], _tbl.schema[_tbl.columns[0]]),
+            (_tbl.columns[1], _pl.List(_tbl.schema[_tbl.columns[1]])),
+        ],
+    )
+
+
 def build_sparse_graph(
     peptides_table: _Union[_pl.DataFrame, _pl.LazyFrame],
     peptide_column: _Union[str, _pl.Expr] = "sequence",
@@ -122,8 +190,15 @@ def to_canonical(A: sparray, form: str = "csc", copy: bool = False) -> sparray:
     if hasattr(A, "has_sorted_indices"):
         ## https://stackoverflow.com/questions/28428063/what-does-csr-matrix-sort-indices-do
         A.has_sorted_indices = False
-    for clean_op in ["sort_indices", "eliminate_zeros", "sum_duplicates", "prune"]:
+    for clean_op in [
+        "sort_indices",
+        "eliminate_zeros",
+        "sum_duplicates",
+        "prune",
+    ]:
         if hasattr(A, clean_op):
             getattr(A, clean_op)()
-    assert A.has_canonical_format, "Failed to convert sparse matrix to canonical form"
+    assert (
+        A.has_canonical_format
+    ), "Failed to convert sparse matrix to canonical form"
     return A.copy() if copy else A
