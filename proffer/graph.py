@@ -1,0 +1,129 @@
+"""
+`proffer.graph` -- utilities for building and manipulating sparse-matrix representations of peptide-protein graphs.
+"""
+
+from itertools import chain
+from typing import (
+    cast as _cast,
+    Union as _Union,
+)
+
+import numpy as _np
+import polars as _pl
+from scipy.sparse import block_array, csc_array, csr_array, sparray
+
+
+def build_sparse_graph(
+    peptides_table: _Union[_pl.DataFrame, _pl.LazyFrame],
+    peptide_column: _Union[str, _pl.Expr] = "sequence",
+    protein_column: _Union[str, _pl.Expr] = "proteins",
+) -> tuple[csc_array, list, list]:
+    """
+    Construct a CSC-formatted sparse weight matrix from the given peptide-to-protein graph and heuristic.
+    Each row of the returned matrix represents a peptide and each column represents a protein, with `True` values
+    representing an edge.
+
+    Sparse matrix construction is adapted from [`geomcover`](https://github.com/peekxc/geomcover/blob/master/src/geomcover/io.py)
+    under Apache 2.0 license.
+
+    Parameters
+    ----------
+    peptides_table: A table with a single row per peptide
+    peptide_column: a column name or `Expr` whose value is a unique identifier for each peptide
+    protein_column: a column name or `Expr` whose value is the set of protein identifiers associated with each peptide
+
+    Returns
+    -------
+    csc_array: the sparse matrix encoding of the peptide-protein graph
+    peptides: a list of peptide objects with the same indices as rows of the matrix
+    proteins: a list of protein objects with the same indices as columns of the matrix
+    """
+    if isinstance(peptides_table, _pl.DataFrame):
+        _tbl = peptides_table.lazy()
+    else:
+        _tbl = peptides_table
+
+    _tbl = _tbl.select(peptide_column, protein_column)
+
+    _prot_typ = _tbl.collect_schema()[peptides_table.columns[1]]
+    assert (
+        _prot_typ == _pl.List
+    ), f"Proteins column is not list-valued! Got: {_prot_typ}"
+
+    # Generate ordering for peptides
+    peps_ordered = list(_tbl.collect().rows())
+
+    # Generate ordering for proteins
+    all_prots = set(chain(*(ps for _, ps in peps_ordered)))
+    prots_ordered = list(all_prots)
+    prot_idxs = {p: i for i, p in enumerate(prots_ordered)}
+
+    # First, set up index pointers for each row. The number of required entries in each row
+    # is equal to the number of proteins for that row's peptide.
+    indptr = _np.zeros(len(peps_ordered) + 1, dtype=_np.uint32)
+    indptr[1:] = [len(prots) for pep, prots in peps_ordered]
+    n_elems = _np.sum(indptr)
+    _np.cumsum(indptr, out=indptr)
+
+    # Use the index pointers to store the weights (data) and column indices for each edge
+    # Speedy alternative to np.concatenate([list(s) for s in S])
+    indices = _np.empty(n_elems, dtype=_np.int64)
+    for (pep, prots), i, j in zip(
+        peps_ordered, indptr[:-1], indptr[1:], strict=True
+    ):
+        indices[i:j] = _np.fromiter(
+            map(prot_idxs.__getitem__, prots), count=j - i, dtype=_np.int64
+        )
+
+    n = _np.max(indices) + 1
+    assert n == len(all_prots)  # sanity check
+
+    data = _np.ones(n_elems, dtype=bool)
+
+    result = csr_array(
+        (data, indices, indptr), shape=(_np.size(indptr) - 1, n), dtype=bool
+    )
+
+    result = to_canonical(result, "csc")
+
+    return (
+        _cast(csc_array, result),
+        [p for p, _ in peps_ordered],
+        prots_ordered,
+    )
+
+
+def to_canonical(A: sparray, form: str = "csc", copy: bool = False) -> sparray:
+    """
+    Converts a sparse array into a supplied form, gauranteeing canonical format.
+
+    This function converts a given SciPy sparse array into a canonical form respecting [has_canonical_format]().
+    Here, a sparse array `A` is said to be in *canonical form* if all of the properties below hold (where relevent):
+        1. Indices are sorted in non-descending order, where eligible.
+        2. Zero entries are removed.
+        3. Duplicate entries are merged (via summation).
+        4. Padding between strides is pruned.
+    If `A` is in canonical format to begin with, it is returned unmodified. Otherwise, `A` is modified in-place
+    and its reference is returned, unless `copy=False`.
+
+    Copied from [`geomcover`](https://github.com/peekxc/geomcover/blob/master/src/geomcover/io.py)
+    under Apache 2.0 license.
+
+    Parameters:
+        A: sparse array.
+        form: target form to convert `A`, such as "csc", "csr", "coo", etc.
+        copy: whether to return a copy of array. By default, `A` is modified by reference.
+
+    Returns:
+        sparse array in canonical form.
+    """
+    assert isinstance(form, str) and form.lower() in {'csc', 'csr', 'lil', 'dok', 'coo'}, f"Invalid form '{form}'; must be a format supported by SciPy."  # fmt: skip
+    A = getattr(A, "to" + form)()
+    if hasattr(A, "has_sorted_indices"):
+        ## https://stackoverflow.com/questions/28428063/what-does-csr-matrix-sort-indices-do
+        A.has_sorted_indices = False
+    for clean_op in ["sort_indices", "eliminate_zeros", "sum_duplicates", "prune"]:
+        if hasattr(A, clean_op):
+            getattr(A, clean_op)()
+    assert A.has_canonical_format, "Failed to convert sparse matrix to canonical form"
+    return A.copy() if copy else A
