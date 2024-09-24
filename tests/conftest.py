@@ -20,5 +20,15 @@ def real_precursors_tiny(real_precursors) -> pl.LazyFrame:
 
 
 @pytest.fixture
+def real_precursors_tiny_eager(real_precursors_tiny) -> pl.DataFrame:
+    return real_precursors_tiny.collect()
+
+
+@pytest.fixture
 def real_precursors_small(real_precursors) -> pl.LazyFrame:
     return real_precursors.limit(1024)
+
+
+@pytest.fixture
+def real_precursors_small_eager(real_precursors_small) -> pl.DataFrame:
+    return real_precursors_small.collect()
