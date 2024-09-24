@@ -1,5 +1,6 @@
 import logging
 from random import sample, gauss
+from typing import Union as _Union
 
 import pytest
 import polars as pl
@@ -7,7 +8,6 @@ import polars as pl
 from proffer.graph import (
     build_sparse_graph,
     edges_to_peptides,
-    _edges_to_peptides_dict,
 )
 
 logger = logging.getLogger(__name__)
@@ -61,6 +61,50 @@ def test_benchmark_edges_to_peptides(benchmark, benchmark_mock_edges):
     benchmark(do_convert, benchmark_mock_edges)
 
 
+def _edges_to_peptides_dict(
+    edges_table: _Union[pl.DataFrame, pl.LazyFrame],
+    peptide_column: _Union[str, pl.Expr] = "sequence",
+    protein_column: _Union[str, pl.Expr] = "proteins",
+) -> pl.DataFrame:
+    """
+    Reference implementation for benchmarking.
+
+    Convert a table with a row per peptide-protein edge into a table with a row per peptide,
+    suitable for use by `build_sparse_graph`.
+
+    Parameters
+    ----------
+    edges_table: A table with a single row per edge.
+    peptide_column: a column name or `Expr` whose value is the unique identifier of the peptide
+    protein_column: a column name or `Expr` whose value is the unique identifier of the protein
+
+    Returns
+    -------
+    `polars.DataFrame`
+    """
+    if isinstance(edges_table, pl.DataFrame):
+        _tbl = edges_table
+    else:
+        _tbl = edges_table.collect()
+
+    _tbl = _tbl.select(peptide_column, protein_column)
+
+    d = {}
+
+    for pep, prot in _tbl.rows():
+        d.setdefault(pep, set()).add(prot)
+
+    return pl.from_records(
+        list(map(lambda p: (p[0], list(p[1])), d.items())),
+        orient="row",
+        schema=[
+            (_tbl.columns[0], _tbl.schema[_tbl.columns[0]]),
+            (_tbl.columns[1], pl.List(_tbl.schema[_tbl.columns[1]])),
+        ],
+    )
+
+
+@pytest.mark.skip
 def test_benchmark_edges_to_peptides_dict(benchmark, benchmark_mock_edges):
     benchmark(_edges_to_peptides_dict, benchmark_mock_edges)
 

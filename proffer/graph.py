@@ -37,47 +37,8 @@ def edges_to_peptides(
     else:
         _tbl = edges_table
 
-    return _tbl.group_by(peptide_column).agg(_pl.col(protein_column).unique())
-
-
-def _edges_to_peptides_dict(
-    edges_table: _Union[_pl.DataFrame, _pl.LazyFrame],
-    peptide_column: _Union[str, _pl.Expr] = "sequence",
-    protein_column: _Union[str, _pl.Expr] = "proteins",
-) -> _pl.DataFrame:
-    """
-    Convert a table with a row per peptide-protein edge into a table with a row per peptide,
-    suitable for use by `build_sparse_graph`.
-
-    Parameters
-    ----------
-    edges_table: A table with a single row per edge.
-    peptide_column: a column name or `Expr` whose value is the unique identifier of the peptide
-    protein_column: a column name or `Expr` whose value is the unique identifier of the protein
-
-    Returns
-    -------
-    `polars.DataFrame`
-    """
-    if isinstance(edges_table, _pl.DataFrame):
-        _tbl = edges_table
-    else:
-        _tbl = edges_table.collect()
-
-    _tbl = _tbl.select(peptide_column, protein_column)
-
-    d = {}
-
-    for pep, prot in _tbl.rows():
-        d.setdefault(pep, set()).add(prot)
-
-    return _pl.from_records(
-        list(map(lambda p: (p[0], list(p[1])), d.items())),
-        orient="row",
-        schema=[
-            (_tbl.columns[0], _tbl.schema[_tbl.columns[0]]),
-            (_tbl.columns[1], _pl.List(_tbl.schema[_tbl.columns[1]])),
-        ],
+    return _tbl.group_by(peptide_column).agg(
+        _pl.col(protein_column).unique(),
     )
 
 
@@ -87,9 +48,10 @@ def build_sparse_graph(
     protein_column: _Union[str, _pl.Expr] = "proteins",
 ) -> tuple[csc_array, list, list]:
     """
-    Construct a CSC-formatted sparse weight matrix from the given peptide-to-protein graph and heuristic.
+    Construct a CSC-formatted sparse matrix from the given peptide-to-protein graph, represented as a table with
+    a row per peptide and a list-valued column specifying protein identifiers.
     Each row of the returned matrix represents a peptide and each column represents a protein, with `True` values
-    representing an edge.
+    representing an edge. The returned lists of proteins and peptides specify the order of rows/columns.
 
     Sparse matrix construction is adapted from [`geomcover`](https://github.com/peekxc/geomcover/blob/master/src/geomcover/io.py)
     under Apache 2.0 license.
