@@ -5,6 +5,8 @@
 import logging
 from itertools import chain
 from typing import (
+    Iterator as _Iterator,
+    Tuple as _Tuple,
     Union as _Union,
 )
 
@@ -162,6 +164,30 @@ def get_connected_components(
     )
 
     return n_comp, labels[:n_rows], labels[n_rows:]
+
+
+def iter_connected_components(
+    input_matrix: sparray,
+) -> _Iterator[_Tuple[sparray, _np.ndarray, _np.ndarray]]:
+    """
+    Returns an iterator over connected components of a bipartite graph.
+    Each item in the iterator is a tuple of a sparse matrix encoding of the
+    subgraph, and two arrays with the row and column indices of the row/column
+    nodes in the full matrix.
+    """
+    n, row_labels, col_labels = get_connected_components(input_matrix)
+
+    for c in range(n):
+        rows = _np.nonzero(row_labels == c)[0]
+        cols = _np.nonzero(col_labels == c)[0]
+
+        yield (
+            input_matrix[rows, :][
+                :, cols
+            ],  # Double slicing seems necessary due to quirks of sparray?
+            rows,
+            cols,
+        )
 
 
 def _bipartite2undirected(biadjacency: sparray) -> sparray:

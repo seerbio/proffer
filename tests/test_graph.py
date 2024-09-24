@@ -76,6 +76,29 @@ def test_build_sparse_graph(dataset):
             assert (peps[i], prots[mat.indices[k]]) in edges
 
 
+def dfs_inplace(mat, c_peps, c_prots, pep):
+    """
+    Recursive depth-first search, modifying in place.
+    """
+    # Mark the peptide as visited
+    c_peps -= {pep}
+
+    # Pick a protein
+    for prot in c_prots:
+        if mat[pep, prot]:
+            break
+    else:
+        # We didn't break, there are no unvisted prots for this peptide
+        return
+
+    # Mark the protein as visited
+    c_prots -= {prot}
+
+    # Now recurse
+    for nxt in mat[:, [prot]].nonzero()[0]:
+        dfs_inplace(mat, c_peps, c_prots, nxt)
+
+
 def test_get_connected_components(dataset):
     """
     Test that `get_connected_components` behaves as expected with a variety of datasets.
@@ -103,34 +126,41 @@ def test_get_connected_components(dataset):
         prot_mask = prots == c
         c_prots = set(prot_mask.nonzero()[0])
 
-        # logger.debug("peps %d: %s", c, c_peps)
-        # logger.debug("prots %d: %s", c, c_prots)
-
-        def dfs(c_peps, c_prots, pep):
-            """
-            Recursive depth-first search, modifying in place.
-            """
-            # Mark the peptide as visited
-            c_peps -= {pep}
-
-            # Pick a protein
-            for prot in c_prots:
-                if mat[pep, prot]:
-                    break
-            else:
-                # We didn't break, there are no unvisted prots for this peptide
-                return
-
-            # Mark the protein as visited
-            c_prots -= {prot}
-
-            # Now recurse
-            for nxt in mat[:, [prot]].nonzero()[0]:
-                dfs(c_peps, c_prots, nxt)
-
         start = next(iter(c_peps))
-        dfs(c_peps, c_prots, start)
+        dfs_inplace(mat, c_peps, c_prots, start)
 
         assert (
             not c_peps and not c_prots
         ), f"Component {c} was not connected! Did not reach {c_peps} {c_prots} from {start}!"
+
+
+def test_iter_connected_components(dataset):
+    """
+    Test that `iter_connected_components` behaves as expected with a variety of datasets.
+    """
+    mat, *_ = build_sparse_graph(dataset)
+
+    seen_peps = set()
+    seen_prots = set()
+
+    for submat, peps, prots in iter_connected_components(mat):
+        seen_peps |= set(peps)
+        seen_prots |= set(prots)
+
+        # For each component, check that it's truly connected
+        sub_peps = set(range(submat.shape[0]))
+        sub_prots = set(range(submat.shape[1]))
+
+        start = next(iter(sub_peps))
+        dfs_inplace(submat, sub_peps, sub_prots, start)
+
+        assert (
+            not sub_prots and not sub_prots
+        ), f"Component was not connected! Did not reach {sub_prots} {sub_prots} from {start}!"
+
+    assert (
+        len(seen_peps),
+        len(seen_prots),
+    ) == mat.shape, (
+        "Did not visit all peptides / proteins with connected components!"
+    )
