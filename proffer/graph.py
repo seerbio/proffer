@@ -2,6 +2,7 @@
 `proffer.graph` -- utilities for building and manipulating sparse-matrix representations of peptide-protein graphs.
 """
 
+import logging
 from itertools import chain
 from typing import (
     cast as _cast,
@@ -11,6 +12,8 @@ from typing import (
 import numpy as _np
 import polars as _pl
 from scipy.sparse import block_array, csc_array, csr_array, sparray
+
+_logger = logging.getLogger(__name__)
 
 
 def edges_to_peptides(
@@ -74,8 +77,10 @@ def build_sparse_graph(
         _tbl = peptides_table
 
     _tbl = _tbl.select(peptide_column, protein_column)
+    _schema = _tbl.collect_schema()
+    _logger.debug("Resolved schema for peptides table: %s", _schema)
 
-    _prot_typ = _tbl.collect_schema()[peptides_table.columns[1]]
+    _prot_typ = _schema[_schema.names()[1]]
     assert (
         _prot_typ == _pl.List
     ), f"Proteins column is not list-valued! Got: {_prot_typ}"
