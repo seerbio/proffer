@@ -49,9 +49,9 @@ def build_sparse_graph(
     peptides_table: _Union[_pl.DataFrame, _pl.LazyFrame],
     peptide_column: _Union[str, _pl.Expr] = "sequence",
     protein_column: _Union[str, _pl.Expr] = "proteins",
-) -> tuple[csc_array, list, list]:
+) -> tuple[csr_array, list, list]:
     """
-    Construct a CSC-formatted sparse matrix from the given peptide-to-protein graph, represented as a table with
+    Construct a CSR-formatted sparse matrix from the given peptide-to-protein graph, represented as a table with
     a row per peptide and a list-valued column specifying protein identifiers.
     Each row of the returned matrix represents a peptide and each column represents a protein, with `True` values
     representing an edge. The returned lists of proteins and peptides specify the order of rows/columns.
@@ -67,7 +67,7 @@ def build_sparse_graph(
 
     Returns
     -------
-    csc_array: the sparse matrix encoding of the peptide-protein graph
+    csr_array: the sparse matrix encoding of the peptide-protein graph
     peptides: a list of peptide objects with the same indices as rows of the matrix
     proteins: a list of protein objects with the same indices as columns of the matrix
     """
@@ -119,10 +119,8 @@ def build_sparse_graph(
         (data, indices, indptr), shape=(_np.size(indptr) - 1, n), dtype=bool
     )
 
-    result = to_canonical(result, "csc")
-
     return (
-        _cast(csc_array, result),
+        result,
         [p for p, _ in peps_ordered],
         prots_ordered,
     )

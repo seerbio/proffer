@@ -64,10 +64,10 @@ def test_build_sparse_graph_invariants(dataset):
     #         assert mat[i, j] == ((peps[i], prots[j]) in edges)
 
     # Instead of iterating over the whole matrix, assert that the nonzero elements match
-    # using the CSC data structure.
+    # using the CSR data structure.
     assert len(edges) == len(mat.data)
-    for j in range(n_prots):
-        for k in range(mat.indptr[j], mat.indptr[j + 1]):
+    for i in range(n_peps):
+        for k in range(mat.indptr[i], mat.indptr[i + 1]):
             # k is an index in the data/indices arrays
             assert mat.data[k] == True
-            assert (peps[mat.indices[k]], prots[j]) in edges
+            assert (peps[i], prots[mat.indices[k]]) in edges
