@@ -52,6 +52,7 @@ def benchmark_mock_edges(request) -> pl.DataFrame:
 
     return pl.from_records(
         edges,
+        orient="row",
         schema=("sequence", "proteins"),
     )
 
