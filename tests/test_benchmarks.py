@@ -5,10 +5,7 @@ from typing import Union as _Union
 import pytest
 import polars as pl
 
-from proffer.graph import (
-    build_sparse_graph,
-    edges_to_peptides,
-)
+from proffer.graph import *
 
 logger = logging.getLogger(__name__)
 
@@ -136,3 +133,29 @@ def test_benchmark_build_sparse_graph_real(
     Benchmark constructing a sparse matrix.
     """
     benchmark(build_sparse_graph, benchmark_real_precursors)
+
+
+def test_benchmark_get_connected_components_mock(
+    benchmark, benchmark_mock_peptides
+):
+    """
+    Benchmark computing connected components.
+    """
+    mat, _, _ = build_sparse_graph(benchmark_mock_peptides)
+
+    result = benchmark(get_connected_components, mat)
+
+    logger.info("Found %d connected components", result[0])
+
+
+def test_benchmark_get_connected_components_real(
+    benchmark, benchmark_real_precursors
+):
+    """
+    Benchmark computing connected components.
+    """
+    mat, _, _ = build_sparse_graph(benchmark_real_precursors)
+
+    result = benchmark(get_connected_components, mat)
+
+    logger.info("Found %d connected components", result[0])

@@ -1,8 +1,11 @@
+import logging
 import polars as pl
 import pytest
 from typing import Union
 
 from proffer.graph import *
+
+logger = logging.getLogger(__name__)
 
 
 @pytest.fixture(
@@ -17,7 +20,7 @@ def dataset(request) -> Union[pl.DataFrame, pl.LazyFrame]:
     return request.getfixturevalue(request.param)
 
 
-def test_build_sparse_graph_invariants(dataset):
+def test_build_sparse_graph(dataset):
     """
     Check that `build_sparse_graph` behaves as expected with a variety of datasets.
     """
@@ -71,3 +74,63 @@ def test_build_sparse_graph_invariants(dataset):
             # k is an index in the data/indices arrays
             assert mat.data[k] == True
             assert (peps[i], prots[mat.indices[k]]) in edges
+
+
+def test_get_connected_components(dataset):
+    """
+    Test that `get_connected_components` behaves as expected with a variety of datasets.
+    """
+    mat, *_ = build_sparse_graph(dataset)
+    n, peps, prots = get_connected_components(mat)
+
+    assert (
+        len(peps),
+        len(prots),
+    ) == mat.shape, f"Unexpected label array sizes! Should be {mat.shape}! Was {(len(peps), len(prots))}"
+
+    assert set(peps) == set(
+        range(0, n)
+    ), "Some components lack peptides, or some peptides have invalid labels!"
+    assert set(prots) == set(
+        range(0, n)
+    ), "Some components lack proteins, or some proteins have invalid labels!"
+
+    # For each component, check that it's truly connected
+    for c in range(0, n):
+        pep_mask = peps == c
+        c_peps = set(pep_mask.nonzero()[0])
+
+        prot_mask = prots == c
+        c_prots = set(prot_mask.nonzero()[0])
+
+        # logger.debug("peps %d: %s", c, c_peps)
+        # logger.debug("prots %d: %s", c, c_prots)
+
+        def dfs(c_peps, c_prots, pep):
+            """
+            Recursive depth-first search, modifying in place.
+            """
+            # Mark the peptide as visited
+            c_peps -= {pep}
+
+            # Pick a protein
+            for prot in c_prots:
+                if mat[pep, prot]:
+                    break
+            else:
+                # We didn't break, there are no unvisted prots for this peptide
+                return
+
+            # Mark the protein as visited
+            c_prots -= {prot}
+
+            # Now recurse
+            for nxt in mat[:, [prot]].nonzero()[0]:
+                dfs(c_peps, c_prots, nxt)
+
+        start = next(iter(c_peps))
+        dfs(c_peps, c_prots, start)
+
+        assert (
+            not c_peps and not c_prots
+        ), f"Component {c} was not connected! Did not reach {c_peps} {c_prots} from {start}!"

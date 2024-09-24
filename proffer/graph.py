@@ -5,13 +5,13 @@
 import logging
 from itertools import chain
 from typing import (
-    cast as _cast,
     Union as _Union,
 )
 
 import numpy as _np
 import polars as _pl
 from scipy.sparse import block_array, csc_array, csr_array, sparray
+from scipy.sparse.csgraph import connected_components as _connected_components
 
 _logger = logging.getLogger(__name__)
 
@@ -124,6 +124,69 @@ def build_sparse_graph(
         [p for p, _ in peps_ordered],
         prots_ordered,
     )
+
+
+def get_connected_components(
+    input_matrix: sparray,
+) -> tuple[int, _np.ndarray, _np.ndarray]:
+    """
+    Label connected components of a bipartite graph.
+
+    Adapted from [`scikit-network`](https://github.com/sknetwork-team/scikit-network/blob/master/sknetwork/utils/format.py)
+    under BSD License.
+
+    Parameters
+    ----------
+    input_matrix :
+        Input matrix biadjacency matrix of the graph.
+
+    Returns
+    -------
+    n_comp :
+        The number of connected components.
+    row_labels :
+        Connected component of each row node.
+    col_labels :
+        Connected component of each column node.
+    """
+    if len(input_matrix.nonzero()) == 0:
+        raise ValueError("The graph is empty (no edge).")
+
+    n_rows, n_cols = input_matrix.shape
+
+    # Rows and columns are concatenated (rows first).
+    adjacency = _bipartite2undirected(input_matrix)
+
+    n_comp, labels = _connected_components(
+        adjacency, directed=False, return_labels=True
+    )
+
+    return n_comp, labels[:n_rows], labels[n_rows:]
+
+
+def _bipartite2undirected(biadjacency: sparray) -> sparray:
+    """Adjacency matrix of a bigraph defined by its biadjacency matrix.
+
+    The returned adjacency matrix is:
+
+    :math:`A  = \\begin{bmatrix} 0 & B \\\\ B^T & 0 \\end{bmatrix}`
+
+    where :math:`B` is the biadjacency matrix of the bipartite graph.
+
+    Adapted from [`scikit-network`](https://github.com/sknetwork-team/scikit-network/blob/master/sknetwork/utils/format.py)
+    under BSD License.
+
+    Parameters
+    ----------
+    biadjacency:
+        Biadjacency matrix of the graph.
+
+    Returns
+    -------
+    adjacency :
+        Adjacency matrix (same format as input).
+    """
+    return block_array([[None, biadjacency], [biadjacency.T, None]])
 
 
 def to_canonical(A: sparray, form: str = "csc", copy: bool = False) -> sparray:
