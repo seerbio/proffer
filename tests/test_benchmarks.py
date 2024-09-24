@@ -135,13 +135,19 @@ def test_benchmark_build_sparse_graph_real(
     benchmark(build_sparse_graph, benchmark_real_precursors)
 
 
+@pytest.fixture(params=["csc", "csr", "coo"])
+def conncomp_sparray_fmt(request):
+    return request.param
+
+
 def test_benchmark_get_connected_components_mock(
-    benchmark, benchmark_mock_peptides
+    benchmark, benchmark_mock_peptides, conncomp_sparray_fmt
 ):
     """
     Benchmark computing connected components.
     """
     mat, _, _ = build_sparse_graph(benchmark_mock_peptides)
+    mat = to_canonical(mat, conncomp_sparray_fmt)
 
     result = benchmark(get_connected_components, mat)
 
@@ -149,12 +155,13 @@ def test_benchmark_get_connected_components_mock(
 
 
 def test_benchmark_get_connected_components_real(
-    benchmark, benchmark_real_precursors
+    benchmark, benchmark_real_precursors, conncomp_sparray_fmt
 ):
     """
     Benchmark computing connected components.
     """
     mat, _, _ = build_sparse_graph(benchmark_real_precursors)
+    mat = to_canonical(mat, conncomp_sparray_fmt)
 
     result = benchmark(get_connected_components, mat)
 
