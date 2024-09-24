@@ -18,12 +18,8 @@ def benchmark_real_precursors(request, real_precursors) -> pl.LazyFrame:
     n_precs = request.param
 
     return real_precursors.select(
-        sequence=pl.concat_str(
-            "PeptideStringWithMods",
-            pl.lit("+"),
-            "Charge",
-        ),
-        proteins="proteins",
+        "sequence",
+        "proteins",
     ).limit(n_precs)
 
 
