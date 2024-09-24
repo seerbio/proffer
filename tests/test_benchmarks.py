@@ -13,6 +13,20 @@ from proffer.graph import (
 logger = logging.getLogger(__name__)
 
 
+@pytest.fixture(params=[1_000 * int(2**i) for i in range(7)])
+def benchmark_real_precursors(request, real_precursors) -> pl.LazyFrame:
+    n_precs = request.param
+
+    return real_precursors.select(
+        sequence=pl.concat_str(
+            "PeptideStringWithMods",
+            pl.lit("+"),
+            "Charge",
+        ),
+        proteins="proteins",
+    ).limit(n_precs)
+
+
 @pytest.fixture(params=[100 * int(2**i) for i in range(7)])
 def benchmark_mock_edges(request) -> pl.DataFrame:
     n_peps = request.param
@@ -47,7 +61,7 @@ def benchmark_mock_edges(request) -> pl.DataFrame:
 
 
 @pytest.fixture
-def benchmark_mock_tbl(benchmark_mock_edges) -> pl.LazyFrame:
+def benchmark_mock_peptides(benchmark_mock_edges) -> pl.LazyFrame:
     return edges_to_peptides(benchmark_mock_edges)
 
 
@@ -105,12 +119,23 @@ def _edges_to_peptides_dict(
 
 
 @pytest.mark.skip
-def test_benchmark_edges_to_peptides_dict(benchmark, benchmark_mock_edges):
+def test_benchmark_edges_to_peptides_dict_mock(
+    benchmark, benchmark_mock_edges
+):
     benchmark(_edges_to_peptides_dict, benchmark_mock_edges)
 
 
-def test_benchmark_build_sparse_graph(benchmark, benchmark_mock_tbl):
+def test_benchmark_build_sparse_graph_mock(benchmark, benchmark_mock_peptides):
     """
     Benchmark constructing a sparse matrix.
     """
-    benchmark(build_sparse_graph, benchmark_mock_tbl)
+    benchmark(build_sparse_graph, benchmark_mock_peptides)
+
+
+def test_benchmark_build_sparse_graph_real(
+    benchmark, benchmark_real_precursors
+):
+    """
+    Benchmark constructing a sparse matrix.
+    """
+    benchmark(build_sparse_graph, benchmark_real_precursors)
