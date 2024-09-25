@@ -1,0 +1,195 @@
+"""
+`proffer.infer` -- protein inference algorithm
+"""
+
+import logging as _logging
+from typing import (
+    Iterator as _Iterator,
+    Optional as _Optional,
+    Tuple as _Tuple,
+    Union as _Union,
+)
+
+import numpy as _np
+import numpy as np
+import polars as _pl
+from scipy.sparse import sparray as _sparray
+
+_logger = _logging.getLogger(__name__)
+
+
+def infer(
+    peptides_table: _Union[_pl.DataFrame, _pl.LazyFrame],
+    peptide_column: _Union[str, _pl.Expr] = "sequence",
+    protein_column: _Union[str, _pl.Expr] = "proteins",
+    heuristic: _Optional[str] = "len",
+    errprob_column: _Union[None, str, _pl.Expr] = None,
+    qvalue_column: _Union[None, str, _pl.Expr] = None,
+    weight_column: _Union[None, str, _pl.Expr] = None,
+) -> _pl.DataFrame:
+    """
+    Given a table of peptides, perform inference and return a Polars DataFrame of protein groups.
+
+    Parameters
+    ----------
+    TODO
+
+    Returns
+    -------
+    A Polars DataFrame of protein groups, with the following columns:
+        - `proteins`: list of protein identifiers (values from `protein_column`)
+        - `peptides`: list of peptides (values from `peptide_column`)
+    """
+    raise NotImplementedError("TODO")
+
+
+def infer_sparse_conncomp(
+    matrix: _sparray,
+    weights: np.ndarray,
+    use_max_weight: bool = False,
+):
+    """
+    Given a matrix-encoded graph, perform inference in parallel on connected components.
+
+    Parameters
+    ----------
+    TODO
+
+    Returns
+    -------
+    TODO
+    """
+    raise NotImplementedError("TODO")
+
+
+def infer_sparse_graph(
+    mat: _sparray,
+    weights: np.ndarray,
+    use_max_weight: bool = False,
+) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
+    """
+    Perform greedy set-cover on the given sparse matrix, using the given peptide weights. Depending on the value
+    of `use_max_weight` weights for a protein will be computed as either the sum or maximum of peptide weights.
+
+    This implementation employs matrix multiplication to optimize operations on the graph, providing
+    a large speedup over dict- or set-based implementations. This is inspired by the `set_cover_greedy`
+    method from [`geomcover`](https://github.com/peekxc/geomcover/blob/master/src/geomcover/cover.py),
+    originally under Apache 2.0 license. However, this implementation employs additional steps to
+    perform exclusive assignment of peptides to groups, grouping of ambiguous proteins, and determination
+    of which peptides are "proteotypic", meaning they unambiguously identify the group. Proteotypic
+    peptides are typically used exclusively for quantification of protein groups.
+
+    Returns
+    -------
+    assignment: list of (protein_idxs, peptide_idxs)
+    proteotypic: array of booleans indicating proteotypicity
+    """
+    n_peps, n_prots = mat.shape
+
+    assert weights.shape == (
+        n_peps,
+    ), f"Unexpected shape for weights: {weights.shape}"
+
+    _logger.debug("Weights are:  %s", weights)
+
+    pep_totals = mat.sum(axis=1)
+    _logger.debug("Peptides have total protein counts: %s", pep_totals)
+    assert pep_totals.shape == (
+        n_peps,
+    ), f"Unexpected shape for peptide total protein counts: {pep_totals.shape}"
+
+    _logger.debug("Starting inference with graph:\n%s", mat)
+
+    assignment = []
+    proteotypic = np.ones(n_peps, dtype=bool)
+    pep_cover = np.zeros(n_peps, dtype=bool)
+    while not np.all(pep_cover):
+        # Compute which peptides are still uncovered
+        uncovered = 1 - pep_cover
+
+        # Pick next protein
+        if not use_max_weight:
+            # Use efficient matrix multiplication to sum uncovered weight
+            prot_weights = (uncovered * weights) @ mat
+        else:
+            # We must compute a full weight matrix, then reduce each column
+            prot_weights = mat * (uncovered * weights)[:, np.newaxis]
+            _logger.debug("Taking max over weight matrix: %s", prot_weights)
+
+            prot_weights = prot_weights.max(axis=0)
+
+        _logger.debug("New weights: %s", prot_weights)
+        assert prot_weights.shape == (n_prots,)
+
+        opt_prot = prot_weights.argmax()
+        _logger.debug(
+            "Best next protein %d has weight %f", opt_prot, prot_weights.max()
+        )
+
+        # Compute peptides covered by next prot.
+        pep_mask = uncovered * mat[:, [opt_prot]].reshape(-1)
+        _logger.debug("Best next protein coverage mask: %s", pep_mask)
+        assert pep_mask.shape == (
+            n_peps,
+        ), f"Unexpected shape for coverage mask: {pep_mask.shape}"
+
+        peps = pep_mask.nonzero()[1]
+        _logger.debug("Best next protein covers: %s", peps)
+
+        # Check for subsumed proteins
+
+        # Count uncovered peptides shared with the picked protein
+        shared_counts = (pep_mask * uncovered) @ mat
+        _logger.debug("Proteins have shared counts: %s", shared_counts)
+        assert shared_counts.shape == (
+            n_prots,
+        ), f"Unexpected shape for protein shared_counts: {shared_counts.shape}"
+
+        # We'll subsume all proteins with the same uncovered peptides as opt_prot
+        subsumed = (shared_counts == len(peps)) * (shared_counts > 0)
+        _logger.debug("Subsume mask: %s", subsumed)
+        assert subsumed.shape == (
+            n_prots,
+        ), f"Unexpected shape for subsume mask: {subsumed.shape}"
+
+        # Get indices of subsumed proteins; this will include our optimal index
+        subsumed_prots = subsumed.nonzero()[1]
+        _logger.debug("Will subsume proteins: %s", subsumed_prots)
+        assert len(subsumed_prots) >= 1, "Not enough subsumed proteins!"
+        assert (
+            opt_prot in subsumed_prots
+        ), "Chosen protein not in subsumed set!"
+
+        # Record assignment of peptides
+        assignment.append((subsumed_prots, peps))
+
+        # Compute peptides that are shared outside this group
+
+        # For each peptide, count the number of connections to this group
+        pep_shared_counts = subsumed @ mat[peps, :].T
+        _logger.debug("Peptides have shared counts: %s", pep_shared_counts)
+        assert pep_shared_counts.shape == (
+            len(peps),
+        ), f"Unexpected shape for peptide shared counts: {pep_shared_counts.shape}"
+
+        pep_shared_mask = (pep_shared_counts < pep_totals[peps]) * (
+            pep_shared_counts > 0
+        )
+        _logger.debug("Peptides sharing mask: %s", pep_shared_mask)
+        assert pep_shared_mask.shape == (
+            len(peps),
+        ), f"Unexpected shape for peptide sharing mask: {pep_shared_mask.shape}"
+
+        # Update proteotypicity
+        shared_peps = peps[pep_shared_mask.nonzero()[1]]
+        _logger.debug("Will mark peptides as non-proteotypic: %s", shared_peps)
+
+        proteotypic[shared_peps] = False
+
+        # Update coverage
+        pep_cover[peps] = True
+        _logger.debug("New coverage: %s", pep_cover)
+
+    _logger.debug("Got assignment:\n%s", assignment)
+
+    return assignment, proteotypic

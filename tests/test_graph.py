@@ -9,18 +9,6 @@ from proffer.graph import *
 logger = logging.getLogger(__name__)
 
 
-@pytest.fixture(
-    params=[
-        "real_precursors_tiny",
-        "real_precursors_tiny_eager",
-        "real_precursors_small",
-        "real_precursors_small_eager",
-    ],
-)
-def dataset(request) -> Union[pl.DataFrame, pl.LazyFrame]:
-    return request.getfixturevalue(request.param)
-
-
 def test_build_sparse_graph(dataset):
     """
     Check that `build_sparse_graph` behaves as expected with a variety of datasets.
@@ -139,67 +127,33 @@ def test_get_connected_components(dataset):
     assert_connected_component_invariants(n, pep_labels, prot_labels, mat)
 
 
-@pytest.fixture(
-    params=[
-        "connected_component",
-        "connected_component2",
-    ]
-)
-def single_component(request):
-    """
-    A matrix with a single component.
-    """
-    tbl = request.getfixturevalue(request.param)
-    mat, *_ = build_sparse_graph(tbl)
-
-    return mat
-
-
-def test_get_connected_components_single_comp(single_component):
+def test_get_connected_components_single_comp(connected_component):
     """
     Test that `get_connected_components` behaves as expected with a single-component graph.
     """
-    n, pep_labels, prot_labels = get_connected_components(single_component)
+    mat, *_ = build_sparse_graph(connected_component)
+
+    n, pep_labels, prot_labels = get_connected_components(mat)
 
     assert n == 1
-    assert (len(pep_labels), len(prot_labels)) == single_component.shape
-    np.testing.assert_array_equal(pep_labels, [0] * single_component.shape[0])
-    np.testing.assert_array_equal(prot_labels, [0] * single_component.shape[1])
+    assert (len(pep_labels), len(prot_labels)) == mat.shape
+    np.testing.assert_array_equal(pep_labels, [0] * mat.shape[0])
+    np.testing.assert_array_equal(prot_labels, [0] * mat.shape[1])
 
-    assert_connected_component_invariants(
-        n, pep_labels, prot_labels, single_component
-    )
-
-
-@pytest.fixture
-def two_components(connected_component, connected_component2):
-    """
-    A matrix with two components.
-    """
-    mat, *_ = build_sparse_graph(
-        # We can concat because the two components share no nodes
-        pl.concat(
-            [
-                connected_component,
-                connected_component2,
-            ]
-        )
-    )
-
-    return mat
+    assert_connected_component_invariants(n, pep_labels, prot_labels, mat)
 
 
 def test_get_connected_components_2comp(two_components):
     """
     Test that `get_connected_components` behaves as expected with a single-component graph.
     """
-    n, pep_labels, prot_labels = get_connected_components(two_components)
+    mat, *_ = build_sparse_graph(two_components)
+
+    n, pep_labels, prot_labels = get_connected_components(mat)
 
     assert n == 2
 
-    assert_connected_component_invariants(
-        n, pep_labels, prot_labels, two_components
-    )
+    assert_connected_component_invariants(n, pep_labels, prot_labels, mat)
 
 
 def test_iter_connected_components(dataset):

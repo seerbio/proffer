@@ -2,8 +2,8 @@
 `proffer.graph` -- utilities for building and manipulating sparse-matrix representations of peptide-protein graphs.
 """
 
-import logging
-from itertools import chain
+import logging as _logging
+from itertools import chain as _chain
 from typing import (
     Iterator as _Iterator,
     Tuple as _Tuple,
@@ -12,10 +12,14 @@ from typing import (
 
 import numpy as _np
 import polars as _pl
-from scipy.sparse import block_array, csc_array, csr_array, sparray
+from scipy.sparse import (
+    block_array as _block_array,
+    csr_array as _csr_array,
+    sparray as _sparray,
+)
 from scipy.sparse.csgraph import connected_components as _connected_components
 
-_logger = logging.getLogger(__name__)
+_logger = _logging.getLogger(__name__)
 
 
 def edges_to_peptides(
@@ -51,7 +55,7 @@ def build_sparse_graph(
     peptides_table: _Union[_pl.DataFrame, _pl.LazyFrame],
     peptide_column: _Union[str, _pl.Expr] = "sequence",
     protein_column: _Union[str, _pl.Expr] = "proteins",
-) -> tuple[csr_array, list, list]:
+) -> tuple[_csr_array, list, list]:
     """
     Construct a CSR-formatted sparse matrix from the given peptide-to-protein graph, represented as a table with
     a row per peptide and a list-valued column specifying protein identifiers.
@@ -91,7 +95,7 @@ def build_sparse_graph(
     peps_ordered = list(_tbl.collect().rows())
 
     # Generate ordering for proteins
-    all_prots = set(chain(*(ps for _, ps in peps_ordered)))
+    all_prots = set(_chain(*(ps for _, ps in peps_ordered)))
     prots_ordered = list(all_prots)
     prot_idxs = {p: i for i, p in enumerate(prots_ordered)}
 
@@ -117,7 +121,7 @@ def build_sparse_graph(
 
     data = _np.ones(n_elems, dtype=bool)
 
-    result = csr_array(
+    result = _csr_array(
         (data, indices, indptr), shape=(_np.size(indptr) - 1, n), dtype=bool
     )
 
@@ -129,7 +133,7 @@ def build_sparse_graph(
 
 
 def get_connected_components(
-    input_matrix: sparray,
+    input_matrix: _sparray,
 ) -> tuple[int, _np.ndarray, _np.ndarray]:
     """
     Label connected components of a bipartite graph.
@@ -167,8 +171,8 @@ def get_connected_components(
 
 
 def iter_connected_components(
-    input_matrix: sparray,
-) -> _Iterator[_Tuple[sparray, _np.ndarray, _np.ndarray]]:
+    input_matrix: _sparray,
+) -> _Iterator[_Tuple[_sparray, _np.ndarray, _np.ndarray]]:
     """
     Returns an iterator over connected components of a bipartite graph.
     Each item in the iterator is a tuple of a sparse matrix encoding of the
@@ -190,7 +194,7 @@ def iter_connected_components(
         )
 
 
-def _bipartite2undirected(biadjacency: sparray) -> sparray:
+def _bipartite2undirected(biadjacency: _sparray) -> _sparray:
     """Adjacency matrix of a bigraph defined by its biadjacency matrix.
 
     The returned adjacency matrix is:
@@ -212,10 +216,12 @@ def _bipartite2undirected(biadjacency: sparray) -> sparray:
     adjacency :
         Adjacency matrix (same format as input).
     """
-    return block_array([[None, biadjacency], [biadjacency.T, None]])
+    return _block_array([[None, biadjacency], [biadjacency.T, None]])
 
 
-def to_canonical(A: sparray, form: str = "csc", copy: bool = False) -> sparray:
+def to_canonical(
+    A: _sparray, form: str = "csc", copy: bool = False
+) -> _sparray:
     """
     Converts a sparse array into a supplied form, gauranteeing canonical format.
 
