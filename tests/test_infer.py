@@ -35,7 +35,7 @@ def test_infer_sparse_graph(dataset):
     """
     mat, *_ = build_sparse_graph(dataset)
 
-    grps, proteotypic = infer_sparse_graph(mat, np.ones(mat.shape[0]))
+    grps, proteotypic = infer_sparse_graph(mat)
 
     assert_valid_grouping(grps)
 
@@ -46,7 +46,7 @@ def test_infer_sparse_graph_single_component(connected_component):
     """
     mat, *_ = build_sparse_graph(connected_component)
 
-    grps, proteotypic = infer_sparse_graph(mat, np.ones(mat.shape[0]))
+    grps, proteotypic = infer_sparse_graph(mat)
 
     assert_valid_grouping(grps)
 
@@ -62,7 +62,7 @@ def test_infer_sparse_graph_fully_connected(fully_connected):
     """
     mat, *_ = build_sparse_graph(fully_connected)
 
-    grps, proteotypic = infer_sparse_graph(mat, np.ones(mat.shape[0]))
+    grps, proteotypic = infer_sparse_graph(mat)
 
     assert_valid_grouping(grps)
 
@@ -83,6 +83,7 @@ def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
     Test that separate inference on components matches the result of combined inference.
     """
     if sparray_fmt in {"coo", "lil", "dok"}:
+        # TODO: reflect this in the function's type annotations!
         pytest.skip(f"Unsupported sparray format: {sparray_fmt}")
 
     mats = list(
@@ -91,9 +92,7 @@ def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
             [connected_component, connected_component2],
         )
     )
-    ress = list(
-        map(lambda mat: infer_sparse_graph(mat, np.ones(mat.shape[0])), mats)
-    )
+    ress = list(map(lambda mat: infer_sparse_graph(mat), mats))
 
     logger.info("Got separate inferences: %s", ress)
 
@@ -117,9 +116,7 @@ def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
 
     diag = block_diag(mats)
     diag = to_canonical(diag, sparray_fmt)
-    res = infer_sparse_graph(
-        diag, weights=np.ones(sum([mat.shape[0] for mat in mats]))
-    )
+    res = infer_sparse_graph(diag)
 
     logger.info("Got combined inference: %s", res)
 

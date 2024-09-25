@@ -64,7 +64,7 @@ def infer_sparse_conncomp(
 
 def infer_sparse_graph(
     mat: _sparray,
-    weights: np.ndarray,
+    weights: np.ndarray = None,
     use_max_weight: bool = False,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
     """
@@ -76,8 +76,15 @@ def infer_sparse_graph(
     method from [`geomcover`](https://github.com/peekxc/geomcover/blob/master/src/geomcover/cover.py),
     originally under Apache 2.0 license. However, this implementation employs additional steps to
     perform exclusive assignment of peptides to groups, grouping of ambiguous proteins, and determination
-    of which peptides are "proteotypic", meaning they unambiguously identify the group. Proteotypic
-    peptides are typically used exclusively for quantification of protein groups.
+    of which peptides are "proteotypic", meaning they unambiguously identify the group. Non-proteotypic
+    peptides are typically excluded from quantification of protein groups.
+
+    Parameters
+    ----------
+    mat: sparse array encoding peptides as rows and proteins as columns
+    weights: array of peptide weights. If unspecified or `None`, use equal weights for all peptides.
+    use_max_weight: If True, protein weight will be computed as the maximum peptide weight. If False,
+                    the sum of weights will be used, allowing for slightly faster matrix operations.
 
     Returns
     -------
@@ -85,6 +92,9 @@ def infer_sparse_graph(
     proteotypic: array of booleans indicating proteotypicity
     """
     n_peps, n_prots = mat.shape
+
+    if weights is None:
+        weights = np.ones(n_peps)
 
     assert weights.shape == (
         n_peps,

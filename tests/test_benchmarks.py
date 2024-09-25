@@ -2,10 +2,12 @@ import logging
 from random import sample, gauss
 from typing import Union as _Union
 
+import numpy as np
 import pytest
 import polars as pl
 
 from proffer.graph import *
+from proffer.infer import *
 
 logger = logging.getLogger(__name__)
 
@@ -164,3 +166,33 @@ def test_benchmark_get_connected_components_real(
     result = benchmark(get_connected_components, mat)
 
     logger.info("Found %d connected components", result[0])
+
+
+def test_benchmark_infer_sparse_matrix_mock(
+    benchmark, benchmark_mock_peptides, sparray_fmt
+):
+    """
+    Benchmark running inference on a sparse matrix.
+    """
+    if sparray_fmt in {"coo", "lil", "dok"}:
+        pytest.skip(f"Unsupported sparray format: {sparray_fmt}")
+
+    mat, _, _ = build_sparse_graph(benchmark_mock_peptides)
+    mat = to_canonical(mat, sparray_fmt)
+
+    result = benchmark(infer_sparse_graph, mat)
+
+
+def test_benchmark_infer_sparse_matrix_real(
+    benchmark, benchmark_real_precursors, sparray_fmt
+):
+    """
+    Benchmark running inference on a sparse matrix.
+    """
+    if sparray_fmt in {"coo", "lil", "dok"}:
+        pytest.skip(f"Unsupported sparray format: {sparray_fmt}")
+
+    mat, _, _ = build_sparse_graph(benchmark_real_precursors)
+    mat = to_canonical(mat, sparray_fmt)
+
+    result = benchmark(infer_sparse_graph, mat)
