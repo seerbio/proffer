@@ -1,4 +1,5 @@
 import logging
+import numpy as np
 import polars as pl
 import pytest
 from typing import Union
@@ -76,6 +77,35 @@ def test_build_sparse_graph(dataset):
             assert (peps[i], prots[mat.indices[k]]) in edges
 
 
+def assert_connected_component_invariants(n, pep_labels, prot_labels, mat):
+    assert (
+        len(pep_labels),
+        len(prot_labels),
+    ) == mat.shape, f"Unexpected label array sizes! Should be {mat.shape}! Was {(len(pep_labels), len(prot_labels))}"
+
+    assert set(pep_labels) == set(
+        range(0, n)
+    ), "Some components lack peptides, or some peptides have invalid labels!"
+    assert set(prot_labels) == set(
+        range(0, n)
+    ), "Some components lack proteins, or some proteins have invalid labels!"
+
+    # For each component, check that it's truly connected
+    for c in range(0, n):
+        pep_mask = pep_labels == c
+        c_peps = set(pep_mask.nonzero()[0])
+
+        prot_mask = prot_labels == c
+        c_prots = set(prot_mask.nonzero()[0])
+
+        start = next(iter(c_peps))
+        dfs_inplace(mat, c_peps, c_prots, start)
+
+        assert (
+            not c_peps and not c_prots
+        ), f"Component {c} was not connected! Did not reach {c_peps} {c_prots} from {start}!"
+
+
 def dfs_inplace(mat, c_peps, c_prots, pep):
     """
     Recursive depth-first search, modifying in place.
@@ -104,34 +134,72 @@ def test_get_connected_components(dataset):
     Test that `get_connected_components` behaves as expected with a variety of datasets.
     """
     mat, *_ = build_sparse_graph(dataset)
-    n, peps, prots = get_connected_components(mat)
+    n, pep_labels, prot_labels = get_connected_components(mat)
 
-    assert (
-        len(peps),
-        len(prots),
-    ) == mat.shape, f"Unexpected label array sizes! Should be {mat.shape}! Was {(len(peps), len(prots))}"
+    assert_connected_component_invariants(n, pep_labels, prot_labels, mat)
 
-    assert set(peps) == set(
-        range(0, n)
-    ), "Some components lack peptides, or some peptides have invalid labels!"
-    assert set(prots) == set(
-        range(0, n)
-    ), "Some components lack proteins, or some proteins have invalid labels!"
 
-    # For each component, check that it's truly connected
-    for c in range(0, n):
-        pep_mask = peps == c
-        c_peps = set(pep_mask.nonzero()[0])
+@pytest.fixture(
+    params=[
+        "connected_component",
+        "connected_component2",
+    ]
+)
+def single_component(request):
+    """
+    A matrix with a single component.
+    """
+    tbl = request.getfixturevalue(request.param)
+    mat, *_ = build_sparse_graph(tbl)
 
-        prot_mask = prots == c
-        c_prots = set(prot_mask.nonzero()[0])
+    return mat
 
-        start = next(iter(c_peps))
-        dfs_inplace(mat, c_peps, c_prots, start)
 
-        assert (
-            not c_peps and not c_prots
-        ), f"Component {c} was not connected! Did not reach {c_peps} {c_prots} from {start}!"
+def test_get_connected_components_single_comp(single_component):
+    """
+    Test that `get_connected_components` behaves as expected with a single-component graph.
+    """
+    n, pep_labels, prot_labels = get_connected_components(single_component)
+
+    assert n == 1
+    assert (len(pep_labels), len(prot_labels)) == single_component.shape
+    np.testing.assert_array_equal(pep_labels, [0] * single_component.shape[0])
+    np.testing.assert_array_equal(prot_labels, [0] * single_component.shape[1])
+
+    assert_connected_component_invariants(
+        n, pep_labels, prot_labels, single_component
+    )
+
+
+@pytest.fixture
+def two_components(connected_component, connected_component2):
+    """
+    A matrix with two components.
+    """
+    mat, *_ = build_sparse_graph(
+        # We can concat because the two components share no nodes
+        pl.concat(
+            [
+                connected_component,
+                connected_component2,
+            ]
+        )
+    )
+
+    return mat
+
+
+def test_get_connected_components_2comp(two_components):
+    """
+    Test that `get_connected_components` behaves as expected with a single-component graph.
+    """
+    n, pep_labels, prot_labels = get_connected_components(two_components)
+
+    assert n == 2
+
+    assert_connected_component_invariants(
+        n, pep_labels, prot_labels, two_components
+    )
 
 
 def test_iter_connected_components(dataset):
