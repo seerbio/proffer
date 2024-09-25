@@ -37,7 +37,10 @@ def benchmark_mock_edges(request) -> pl.DataFrame:
     for i in range(n_prots):
         prot = f"prot{i}"
         edges += [
-            (pep, prot) for pep in sample(peps, int(max(1, 2 ** gauss(4, 1))))
+            (pep, prot)
+            for pep in sample(
+                peps, int(max(1, min(2 ** gauss(4, 1), len(peps))))
+            )
         ]
 
     logger.info(

@@ -216,15 +216,9 @@ def test_iter_connected_components(dataset):
         seen_prots |= set(prots)
 
         # For each component, check that it's truly connected
-        sub_peps = set(range(submat.shape[0]))
-        sub_prots = set(range(submat.shape[1]))
-
-        start = next(iter(sub_peps))
-        dfs_inplace(submat, sub_peps, sub_prots, start)
-
-        assert (
-            not sub_prots and not sub_prots
-        ), f"Component was not connected! Did not reach {sub_prots} {sub_prots} from {start}!"
+        assert_connected_component_invariants(
+            1, np.zeros(len(peps)), np.zeros(len(prots)), submat
+        )
 
     assert (
         len(seen_peps),
