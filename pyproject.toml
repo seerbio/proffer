@@ -32,7 +32,7 @@ exclude = '''
 '''
 
 [tool.mypy]
-implicit_optional = true  # No longer a default; we should consider disabling this!
+exclude = ["build", ]
 
 [[tool.mypy.overrides]]
 module = "fsspec"
