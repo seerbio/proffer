@@ -1,7 +1,13 @@
+import logging
+from random import sample, gauss
 from typing import Union
 
 import polars as pl
 import pytest
+
+from proffer.graph import edges_to_peptides
+
+logger = logging.getLogger(__name__)
 
 
 @pytest.fixture(params=["csc", "csr", "coo"])
@@ -136,3 +142,55 @@ def two_components(connected_component, connected_component2) -> pl.DataFrame:
             connected_component2,
         ]
     )
+
+
+@pytest.fixture(params=[1_000 * int(2**i) for i in range(7)])
+def benchmark_real_precursors(request, real_precursors) -> pl.LazyFrame:
+    n_precs = request.param
+
+    return real_precursors.select(
+        "sequence",
+        "proteins",
+    ).limit(n_precs)
+
+
+@pytest.fixture(params=[100 * int(2**i) for i in range(7)])
+def benchmark_mock_edges(request) -> pl.DataFrame:
+    n_peps = request.param
+    n_prots = int(n_peps / 2)
+
+    # Generate graph
+    peps = list(
+        map(
+            lambda i: chr(ord("A") + i),
+            range(n_peps),
+        )
+    )
+
+    edges = []
+    for i in range(n_prots):
+        prot = f"prot{i}"
+        edges += [
+            (pep, prot)
+            for pep in sample(
+                peps, int(max(1, min(2 ** gauss(4, 1), len(peps))))
+            )
+        ]
+
+    logger.info(
+        "Generated %d mock edges (n_peps=%d, n_prots=%d)}",
+        len(edges),
+        n_peps,
+        n_prots,
+    )
+
+    return pl.from_records(
+        edges,
+        orient="row",
+        schema=("sequence", "proteins"),
+    )
+
+
+@pytest.fixture
+def benchmark_mock_peptides(benchmark_mock_edges) -> pl.LazyFrame:
+    return edges_to_peptides(benchmark_mock_edges)

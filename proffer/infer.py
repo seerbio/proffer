@@ -5,6 +5,7 @@
 import logging as _logging
 from typing import (
     Iterator as _Iterator,
+    Literal as _Literal,
     Optional as _Optional,
     Tuple as _Tuple,
     Union as _Union,
@@ -13,7 +14,11 @@ from typing import (
 import numpy as _np
 import numpy as np
 import polars as _pl
-from scipy.sparse import sparray as _sparray
+from scipy.sparse import (
+    csc_array as _csc_array,
+    csr_array as _csr_array,
+    sparray as _sparray,
+)
 
 _logger = _logging.getLogger(__name__)
 
@@ -45,25 +50,33 @@ def infer(
 
 def infer_sparse_conncomp(
     matrix: _sparray,
-    weights: np.ndarray,
+    weights: np.ndarray = None,
     use_max_weight: bool = False,
-):
+    infer_form: _Optional[_Literal["csr", "csc"]] = None,
+) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
     """
-    Given a matrix-encoded graph, perform inference in parallel on connected components.
+    Given a matrix-encoded graph, perform inference in parallel on connected components. For more information, see
+    `infer_sparse_graph`.
 
     Parameters
     ----------
-    TODO
+    mat: sparse array encoding peptides as rows and proteins as columns
+    weights: array of peptide weights. If unspecified or `None`, use equal weights for all peptides.
+    use_max_weight: If True, protein weight will be computed as the maximum peptide weight. If False,
+                    the sum of weights will be used, allowing for slightly faster matrix operations.
+    infer_form: Convert each component to the named form before inference. If None, no conversion is done.
+                This parameter is a tuning option that should not be specified for normal uses.
 
     Returns
     -------
-    TODO
+    assignment: list of (protein_idxs, peptide_idxs)
+    proteotypic: array of booleans indicating proteotypicity
     """
     raise NotImplementedError("TODO")
 
 
 def infer_sparse_graph(
-    mat: _sparray,
+    mat: _Union[_csr_array, _csc_array],
     weights: np.ndarray = None,
     use_max_weight: bool = False,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:

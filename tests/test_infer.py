@@ -29,24 +29,53 @@ def assert_valid_grouping(result):
             ), "Some peptides were shared!"
 
 
-def test_infer_sparse_graph(dataset):
+@pytest.fixture(params=["csc", "csr", None])
+def infer_form(request):
+    return request.param
+
+
+@pytest.fixture(
+    params=[
+        infer_sparse_graph,
+        infer_sparse_conncomp,
+    ]
+)
+def inference_method(request, infer_form):
+    _method = request.param
+
+    def method(mat, *args, **kwargs):
+        if method == infer_sparse_conncomp:
+            return _method(mat, *args, **kwargs, infer_form=infer_form)
+        else:
+            if infer_form is not None:
+                mat = to_canonical(mat, infer_form)
+            return _method(mat, *args, **kwargs)
+
+    method.__name__ = _method.__name__
+
+    return method
+
+
+def test_infer_sparse_graph(inference_method, dataset):
     """
     Test that inference performs as expected on a variety of datasets
     """
     mat, *_ = build_sparse_graph(dataset)
 
-    grps, proteotypic = infer_sparse_graph(mat)
+    grps, proteotypic = inference_method(mat)
 
     assert_valid_grouping(grps)
 
 
-def test_infer_sparse_graph_single_component(connected_component):
+def test_infer_sparse_graph_single_component(
+    inference_method, connected_component
+):
     """
     Test inference on a single component
     """
     mat, *_ = build_sparse_graph(connected_component)
 
-    grps, proteotypic = infer_sparse_graph(mat)
+    grps, proteotypic = inference_method(mat)
 
     assert_valid_grouping(grps)
 
@@ -56,13 +85,13 @@ def test_infer_sparse_graph_single_component(connected_component):
     ), "Got multiple groups from a single connected component!"
 
 
-def test_infer_sparse_graph_fully_connected(fully_connected):
+def test_infer_sparse_graph_fully_connected(inference_method, fully_connected):
     """
     Test inference on a single fully-connected component returns a single group with all peptides/proteins.
     """
     mat, *_ = build_sparse_graph(fully_connected)
 
-    grps, proteotypic = infer_sparse_graph(mat)
+    grps, proteotypic = inference_method(mat)
 
     assert_valid_grouping(grps)
 
@@ -77,22 +106,18 @@ def test_infer_sparse_graph_fully_connected(fully_connected):
 
 
 def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
-    connected_component, connected_component2, sparray_fmt
+    inference_method, connected_component, connected_component2
 ):
     """
     Test that separate inference on components matches the result of combined inference.
     """
-    if sparray_fmt in {"coo", "lil", "dok"}:
-        # TODO: reflect this in the function's type annotations!
-        pytest.skip(f"Unsupported sparray format: {sparray_fmt}")
-
     mats = list(
         map(
             lambda ds: build_sparse_graph(ds)[0],
             [connected_component, connected_component2],
         )
     )
-    ress = list(map(lambda mat: infer_sparse_graph(mat), mats))
+    ress = list(map(inference_method, mats))
 
     logger.info("Got separate inferences: %s", ress)
 
@@ -115,8 +140,7 @@ def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
     logger.info("Got union: %s", union)
 
     diag = block_diag(mats)
-    diag = to_canonical(diag, sparray_fmt)
-    res = infer_sparse_graph(diag)
+    res = inference_method(diag)
 
     logger.info("Got combined inference: %s", res)
 
@@ -133,3 +157,33 @@ def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
 
 
 # TODO: test sameset behavior
+
+
+def test_benchmark_infer_sparse_graph_mock(
+    benchmark, inference_method, benchmark_mock_peptides, sparray_fmt
+):
+    """
+    Benchmark running inference on a sparse matrix.
+
+    Note that we try all combinations of format in finding connected components and in
+    inference through the combination of the sparray_fmt and inference_method fixtures.
+    """
+    mat, _, _ = build_sparse_graph(benchmark_mock_peptides)
+    mat = to_canonical(mat, sparray_fmt)
+
+    result = benchmark(inference_method, mat)
+
+
+def test_benchmark_infer_sparse_graph_real(
+    benchmark, inference_method, benchmark_real_precursors, sparray_fmt
+):
+    """
+    Benchmark running inference on a sparse matrix.
+
+    Note that we try all combinations of format in finding connected components and in
+    inference through the combination of the sparray_fmt and inference_method fixtures.
+    """
+    mat, _, _ = build_sparse_graph(benchmark_real_precursors)
+    mat = to_canonical(mat, sparray_fmt)
+
+    result = benchmark(inference_method, mat)
