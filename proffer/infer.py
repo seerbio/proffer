@@ -20,6 +20,11 @@ from scipy.sparse import (
     sparray as _sparray,
 )
 
+from .graph import (
+    iter_connected_components as _iter_connected_components,
+    to_canonical as _to_canonical,
+)
+
 _logger = _logging.getLogger(__name__)
 
 
@@ -72,7 +77,26 @@ def infer_sparse_conncomp(
     assignment: list of (protein_idxs, peptide_idxs)
     proteotypic: array of booleans indicating proteotypicity
     """
-    raise NotImplementedError("TODO")
+    n_peps, n_prots = matrix.shape
+
+    if weights is None:
+        weights = np.ones(n_peps)
+
+    result = []
+    proteotypicity = np.zeros(n_peps, dtype=bool)
+    for submat, peps, prots in _iter_connected_components(matrix):
+        # If requested, convert submatrix form
+        if infer_form is not None:
+            submat = _to_canonical(submat, infer_form)
+
+        # Run inference
+        res, ptyp = infer_sparse_graph(submat, weights[peps], use_max_weight)
+
+        # Convert the result back to outer indices
+        result += [(prots[ks], peps[vs]) for ks, vs in res]
+        proteotypicity[peps] = ptyp
+
+    return result, proteotypicity
 
 
 def infer_sparse_graph(
