@@ -47,12 +47,18 @@ def assert_valid_grouping(result, *_, n_peps=None, peptides=None):
 def assert_valid_grouping_table(result, peptides=None):
     assert isinstance(result, pl.DataFrame)
     assert result.schema == dict(
-        proteins=pl.List(pl.String),
-        peptides=pl.List(pl.String),
+        peptide=pl.String,
+        protein_group=pl.List(pl.String),
         proteotypic=pl.Boolean,
     )
 
-    pairs = result.select("proteins", "peptides").rows()
+    pairs = (
+        result.group_by("protein_group")
+        .agg(
+            pl.col("peptide").unique(),
+        )
+        .rows()
+    )
     pairs = [(set(ks), set(vs)) for ks, vs in pairs]
 
     assert_valid_grouping(pairs, peptides=peptides)
@@ -311,6 +317,9 @@ def test_infer_end_to_end(dataset, kwargs):
     Test running inference end-to-end on a Polars frame.
     """
     res = infer(dataset, **kwargs)
+
+    if isinstance(dataset, pl.LazyFrame):
+        dataset = dataset.collect()
 
     assert_valid_grouping_table(
         res,

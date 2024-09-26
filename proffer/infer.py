@@ -4,7 +4,8 @@
 
 import logging as _logging
 from typing import (
-    Iterator as _Iterator,
+    Iterable as _Iterable,
+    List as _List,
     Literal as _Literal,
     Optional as _Optional,
     Tuple as _Tuple,
@@ -56,9 +57,10 @@ def infer(
 
     Returns
     -------
-    A Polars DataFrame of protein groups, with the following columns:
-        - `proteins`: list of protein identifiers (values from `protein_column`)
-        - `peptides`: list of peptides (values from `peptide_column`)
+    A Polars DataFrame, with the following columns:
+        - `peptide`: Column containing peptide identifiers
+        - `protein_group`: Column containing lists of protein identifiers, specifying each peptide's group
+        - `proteotypic`: Column with boolean proteotypicity for each peptide
     """
     weights_expr, use_max_weight = get_heuristic(
         heuristic,
@@ -98,8 +100,12 @@ def infer(
         use_max_weight=use_max_weight,
     )
 
-    # TODO: convert result back to pandas!
-    return res, ptyp
+    return peptides_group_frame(
+        res,
+        prots,
+        peps,
+        ptyp,
+    )
 
 
 def get_heuristic(*args, **kwargs):
@@ -107,6 +113,56 @@ def get_heuristic(*args, **kwargs):
     TODO
     """
     return None, False
+
+
+def peptides_group_frame(
+    groups: _List[_Tuple[_Iterable, _Iterable]],
+    proteins: _List,
+    peptides: _List,
+    proteotypic: _np.ndarray,
+) -> _pl.DataFrame:
+    """
+    Convert an index-based grouping result into a Polars DataFrame with a row per peptide.
+
+    Parameters
+    ----------
+    groups: List of (protein_idxs, peptide_idxs) tuples
+    proteins: List of protein identifiers, corresponding to indices in `groups`
+    peptides: List of peptide identifiers, corresponding to indices in `groups`
+    proteotypic: Array of peptide proteotypicity flags
+
+    Returns
+    -------
+    A Polars DataFrame, with the following columns:
+        - `peptide`: Column containing peptide identifiers
+        - `protein_group`: Column containing lists of protein identifiers, specifying each peptide's group
+        - `proteotypic`: Column with boolean proteotypicity for each peptide
+    """
+    groups_frame = _pl.from_records(
+        [
+            (
+                list(map(proteins.__getitem__, ks)),
+                list(map(peptides.__getitem__, vs)),
+            )
+            for ks, vs in groups
+        ],
+        orient="row",
+        schema=(
+            ("protein_group", _pl.List),
+            "peptide",
+        ),
+    ).explode("peptide")
+
+    peptides_frame = _pl.from_records(
+        list(zip(peptides, proteotypic)),
+        orient="row",
+        schema=(
+            "peptide",
+            ("proteotypic", _pl.Boolean),
+        ),
+    )
+
+    return peptides_frame.join(groups_frame, on="peptide")
 
 
 def infer_sparse_conncomp(
@@ -121,7 +177,7 @@ def infer_sparse_conncomp(
 
     Parameters
     ----------
-    mat: sparse array encoding peptides as rows and proteins as columns
+    matrix: sparse array encoding peptides as rows and proteins as columns
     weights: array of peptide weights. If unspecified or `None`, use equal weights for all peptides.
     use_max_weight: If True, protein weight will be computed as the maximum peptide weight. If False,
                     the sum of weights will be used, allowing for slightly faster matrix operations.
