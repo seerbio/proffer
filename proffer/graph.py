@@ -46,8 +46,11 @@ def edges_to_peptides(
     else:
         _tbl = edges_table
 
+    if not isinstance(protein_column, _pl.Expr):
+        protein_column = _pl.col(protein_column)
+
     return _tbl.group_by(peptide_column).agg(
-        _pl.col(protein_column).unique(),
+        protein_column.unique(),
     )
 
 
