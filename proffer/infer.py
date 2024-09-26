@@ -21,6 +21,7 @@ from scipy.sparse import (
 )
 
 from .graph import (
+    build_sparse_graph as _build_sparse_graph,
     iter_connected_components as _iter_connected_components,
     to_canonical as _to_canonical,
 )
@@ -32,7 +33,7 @@ def infer(
     peptides_table: _Union[_pl.DataFrame, _pl.LazyFrame],
     peptide_column: _Union[str, _pl.Expr] = "sequence",
     protein_column: _Union[str, _pl.Expr] = "proteins",
-    heuristic: _Optional[str] = "len",
+    heuristic: _Literal[None, "len", "nsp", "errprob", "qvalue"] = None,
     errprob_column: _Union[None, str, _pl.Expr] = None,
     qvalue_column: _Union[None, str, _pl.Expr] = None,
     weight_column: _Union[None, str, _pl.Expr] = None,
@@ -42,7 +43,16 @@ def infer(
 
     Parameters
     ----------
-    TODO
+    peptides_table: A table with a single row per peptide
+    peptide_column: A column name or `Expr` whose value is a unique identifier for each peptide
+    protein_column: A column name or `Expr` whose value is the set of protein identifiers associated with each peptide
+    heuristic: The name of a built-in heuristic (one of "len", "nsp", "errprob", "qvalue"), or None. Ignored if
+               `weight_column` is specified. When neither `heuristic` nor `weight_column` is specified (or if both
+               ore None) the default "len" will be used.
+    errprob_column: A column name or `Expr` whose value is peptide posterior error probability (PEP). Required when
+                    heuristic is one of "nsp" or "errprob".
+    qvalue_column: A column name or `Expr` whose value is peptide q-value. Required when heuristic is "qvalue".
+    weight_column: A column name or `Expr` giving peptide weights. All values must be finite and positive.
 
     Returns
     -------
@@ -50,7 +60,53 @@ def infer(
         - `proteins`: list of protein identifiers (values from `protein_column`)
         - `peptides`: list of peptides (values from `peptide_column`)
     """
-    raise NotImplementedError("TODO")
+    weights_expr, use_max_weight = get_heuristic(
+        heuristic,
+        errprob_column,
+        qvalue_column,
+        weight_column,
+    )
+
+    if weights_expr is not None:
+        _data = peptides_table.with_columns(
+            __peptide=_pl.struct(
+                peptide_column,
+                weights_expr,
+            )
+        )
+        peptide_column = "__peptide"
+    else:
+        _data = peptides_table
+
+    # Convert the graph to a matrix
+    mat, peps, prots = _build_sparse_graph(
+        _data,
+        peptide_column=peptide_column,
+        protein_column=protein_column,
+    )
+
+    # Get the peptide weights
+    if weights_expr is None:
+        weights = None
+    else:
+        weights = np.array([w for _, w in peps])
+
+    # Run inference
+    res, ptyp = infer_sparse_conncomp(
+        mat,
+        weights,
+        use_max_weight=use_max_weight,
+    )
+
+    # TODO: convert result back to pandas!
+    return res, ptyp
+
+
+def get_heuristic(*args, **kwargs):
+    """
+    TODO
+    """
+    return None, False
 
 
 def infer_sparse_conncomp(
@@ -132,6 +188,10 @@ def infer_sparse_graph(
 
     if weights is None:
         weights = np.ones(n_peps)
+    else:
+        assert np.all(
+            np.isfinite(weights) & (weights > 0)
+        ), "Some weights were not positive and/or finite!"
 
     assert weights.shape == (
         n_peps,

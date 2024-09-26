@@ -284,6 +284,24 @@ def test_inference_proteotypicity(inference_method):
     assert_valid_grouping(inferred)
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(),
+        dict(peptide_column=pl.col("sequence")),
+        dict(protein_column=pl.col("proteins")),
+    ],
+)
+def test_infer_end_to_end(dataset, kwargs):
+    """
+    Test running inference end-to-end on a Polars frame.
+    """
+    # TODO: expect polars frame
+    res, _ = infer(dataset, **kwargs)
+
+    assert_valid_grouping(res)
+
+
 def test_benchmark_infer_sparse_graph_mock(
     benchmark, inference_method, benchmark_mock_peptides, sparray_fmt
 ):
