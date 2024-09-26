@@ -9,11 +9,56 @@ from proffer.graph import *
 logger = logging.getLogger(__name__)
 
 
-def test_build_sparse_graph(dataset):
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(),
+        dict(peptide_column=pl.col("sequence")),
+        dict(protein_column=pl.col("proteins")),
+    ],
+)
+def test_edges_to_peptides(kwargs):
+    """
+    Test that an edgelist can be converted to a peptides table.
+    """
+    edges = [
+        ("APEPTIDEK", "A"),
+        ("APEPTIDEK", "B"),
+        ("APEPTLDEK", "A"),
+        ("APEPTLDEK", "C"),
+    ]
+
+    res = edges_to_peptides(
+        pl.from_records(
+            edges,
+            orient="row",
+            schema=("sequence", "proteins"),
+        ),
+        **kwargs,
+    )
+
+    assert res.collect_schema() == {
+        "sequence": pl.String,
+        "proteins": pl.List(pl.String),
+    }
+    assert res.select(pl.len()).collect().item() == len(
+        set(p for p, _ in edges)
+    )
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(),
+        dict(peptide_column=pl.col("sequence")),
+        dict(protein_column=pl.col("proteins")),
+    ],
+)
+def test_build_sparse_graph(dataset, kwargs):
     """
     Check that `build_sparse_graph` behaves as expected with a variety of datasets.
     """
-    mat, peps, prots = build_sparse_graph(dataset)
+    mat, peps, prots = build_sparse_graph(dataset, **kwargs)
 
     n_peps = len(peps)
     n_prots = len(prots)
