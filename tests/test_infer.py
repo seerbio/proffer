@@ -1,4 +1,5 @@
 from functools import reduce
+from itertools import chain
 import logging
 
 import numpy
@@ -13,7 +14,7 @@ from proffer.infer import *
 logger = logging.getLogger(__name__)
 
 
-def assert_valid_grouping(result):
+def assert_valid_grouping(result, *_, n_peps=None, peptides=None):
     """
     Asserts that `result` is a valid grouping.
     """
@@ -28,6 +29,19 @@ def assert_valid_grouping(result):
             assert all(
                 p not in result[j][1] for p in result[i][1]
             ), "Some peptides were shared!"
+
+    if peptides is not None:
+        assert set(chain(*(ps for _, ps in result))) == set(
+            peptides
+        ), "Wrong set of peptides after inference!"
+    elif n_peps is not None:
+        assert set(chain(*(ps for _, ps in result))) == set(
+            range(n_peps)
+        ), "Wrong set of peptides after inference!"
+    else:
+        logger.warning(
+            "Peptide set was not specified; skipping assertion! This will be a failure in the future!"
+        )
 
 
 @pytest.fixture(params=["csc", "csr", None])
@@ -77,27 +91,20 @@ def test_infer_sparse_graph_single_component(
     """
     Test inference on a single component
     """
-    mat, *_ = build_sparse_graph(connected_component)
+    mat, peps, prots = build_sparse_graph(connected_component)
 
     grps, proteotypic = inference_method(mat)
 
-    assert_valid_grouping(grps)
-
-    # TODO: this shouldn't hold in general!!
-    assert (
-        len(grps) == 1
-    ), "Got multiple groups from a single connected component!"
+    assert_valid_grouping(grps, n_peps=len(peps))
 
 
 def test_infer_sparse_graph_fully_connected(inference_method, fully_connected):
     """
     Test inference on a single fully-connected component returns a single group with all peptides/proteins.
     """
-    mat, *_ = build_sparse_graph(fully_connected)
+    mat, peps, prots = build_sparse_graph(fully_connected)
 
     grps, proteotypic = inference_method(mat)
-
-    assert_valid_grouping(grps)
 
     assert (
         len(grps) == 1
@@ -107,6 +114,8 @@ def test_infer_sparse_graph_fully_connected(inference_method, fully_connected):
 
     np.testing.assert_array_equal(grp[1], list(range(mat.shape[1])))
     np.testing.assert_array_equal(grp[0], list(range(mat.shape[1])))
+
+    assert_valid_grouping(grps, n_peps=len(peps))
 
 
 def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
