@@ -3,10 +3,11 @@ import logging
 
 import numpy
 import numpy as np
+import polars as pl
 import pytest
 from scipy.sparse import block_diag
 
-from proffer.graph import build_sparse_graph, to_canonical
+from proffer.graph import edges_to_peptides, build_sparse_graph, to_canonical
 from proffer.infer import *
 
 logger = logging.getLogger(__name__)
@@ -153,10 +154,122 @@ def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
     np.testing.assert_array_equal(union[1], res[1], "Proteotypicity mismatch!")
 
 
-# TODO: test subset behavior
+def test_inference_subsumes_samesets(inference_method):
+    """
+    When proteins share the same set of peptides they should be grouped.
+    """
+    mat, peps, prots = build_sparse_graph(
+        pl.from_records(
+            list(
+                {
+                    "APEPTIDEK": list("AB"),
+                    "BPEPTIDEK": list("AB"),
+                }.items()
+            ),
+            orient="row",
+            schema={
+                "sequence": pl.String,
+                "proteins": pl.List(pl.String),
+            },
+        )
+    )
+
+    res, _ = inference_method(mat)
+
+    logger.info("Got result: %s", res)
+
+    assert 1 == len(res), "Wrong number of groups!"
+    assert "B" in {prots[j] for j in res[0][0]}, "Protein B was not subsumed"
+
+    assert_valid_grouping(res)
 
 
-# TODO: test sameset behavior
+def test_inference_discards_subsets(inference_method):
+    """
+    When proteins are a strict subset of ofthers they should not be included.
+    """
+    mat, peps, prots = build_sparse_graph(
+        pl.from_records(
+            list(
+                {
+                    "APEPTIDEK": list("AB"),
+                    "BPEPTIDEK": list("A"),
+                    "FINGBAR": list("A"),
+                    "FOOBAR": list("AC"),
+                    "BARBAZ": list("C"),
+                }.items()
+            ),
+            orient="row",
+            schema={
+                "sequence": pl.String,
+                "proteins": pl.List(pl.String),
+            },
+        )
+    )
+
+    res, _ = inference_method(mat)
+
+    logger.info("Got result: %s", res)
+
+    # Only A and C have unique evidence; parsimony dictates B is discarded
+    exp = [set("A"), set("C")]
+    actual = sorted(
+        list({prots[k] for k in ks} for ks, _ in res), key=lambda ps: min(ps)
+    )
+    assert actual == exp, f"Got unexpected groups: {actual}\nExpected: {exp}"
+
+    assert_valid_grouping(res)
+
+
+def test_inference_proteotypicity(inference_method):
+    mat, peps, prots = build_sparse_graph(
+        pl.from_records(
+            list(
+                {
+                    "APEPTIDEK": list("AB"),
+                    "BPEPTIDEK": list("A"),
+                    "VATVSLPR": list("A"),
+                    "FIZZBUZZ": list("B"),
+                }.items()
+            ),
+            orient="row",
+            schema={
+                "sequence": pl.String,
+                "proteins": pl.List(pl.String),
+            },
+        )
+    )
+
+    logger.info("Prots: %s", prots)
+    logger.info("Peps: %s", peps)
+
+    result, proteotypic = inference_method(mat, np.ones(len(peps)))
+    logger.info("%s %s", result, proteotypic)
+
+    # Convert to expected format
+    inferred = [
+        (set(map(prots.__getitem__, ks)), set(map(peps.__getitem__, vs)))
+        for ks, vs in result
+    ]
+
+    logger.info("Got inference result: %s", inferred)
+    logger.info("Proteotypicity: %s", list(zip(peps, proteotypic)))
+
+    exp = [
+        (set("A"), set(["APEPTIDEK", "BPEPTIDEK", "VATVSLPR"])),
+        (set("B"), set(["FIZZBUZZ"])),
+    ]
+    assert (
+        sorted(inferred, key=lambda grp: min(grp[0])) == exp
+    ), f"Did not get expected grouping result!"
+
+    exp = {"BPEPTIDEK", "VATVSLPR", "FIZZBUZZ"}
+    exp = np.array(list(map(exp.__contains__, peps)))
+    np.testing.assert_array_equal(
+        proteotypic, exp, f"Wrong proteotypicity! Expected: {exp}"
+    )
+
+    assert_valid_grouping(inferred)
 
 
 def test_benchmark_infer_sparse_graph_mock(
