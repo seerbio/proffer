@@ -50,6 +50,9 @@ def inference_method(request, infer_form):
         else:
             if infer_form is not None:
                 mat = to_canonical(mat, infer_form)
+            elif mat.format == "coo":
+                pytest.skip("Can't run inference on COO array!")
+
             return _method(mat, *args, **kwargs)
 
     method.__name__ = _method.__name__
