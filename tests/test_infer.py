@@ -44,6 +44,20 @@ def assert_valid_grouping(result, *_, n_peps=None, peptides=None):
         )
 
 
+def assert_valid_grouping_table(result, peptides=None):
+    assert isinstance(result, pl.DataFrame)
+    assert result.schema == dict(
+        proteins=pl.List(pl.String),
+        peptides=pl.List(pl.String),
+        proteotypic=pl.Boolean,
+    )
+
+    pairs = result.select("proteins", "peptides").rows()
+    pairs = [(set(ks), set(vs)) for ks, vs in pairs]
+
+    assert_valid_grouping(pairs, peptides=peptides)
+
+
 @pytest.fixture(params=["csc", "csr", None])
 def infer_form(request):
     return request.param
@@ -296,10 +310,16 @@ def test_infer_end_to_end(dataset, kwargs):
     """
     Test running inference end-to-end on a Polars frame.
     """
-    # TODO: expect polars frame
-    res, _ = infer(dataset, **kwargs)
+    res = infer(dataset, **kwargs)
 
-    assert_valid_grouping(res)
+    assert_valid_grouping_table(
+        res,
+        peptides=dataset.select(
+            kwargs.get("peptide_column", "sequence"),
+        )
+        .to_series()
+        .unique(),
+    )
 
 
 def test_benchmark_infer_sparse_graph_mock(
