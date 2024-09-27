@@ -496,6 +496,63 @@ def test_infer_qvalue_heuristic(kwargs):
     ]
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(weight_column="weight"),
+        dict(weight_column=pl.col("weight")),
+    ],
+)
+@pytest.mark.parametrize("use_max_weight", [True, False])
+def test_infer_custom_heuristic(use_max_weight, kwargs):
+    """
+    Test that inference on peptides with custom weights behaves as expected.
+    """
+    pep_a = {"sequence": "APEPTIDEK", "weight": "100"}
+    pep_b = {"sequence": "BPEPTIDEK", "weight": "1"}
+    pep_c = {"sequence": "FIZZBUZZ", "weight": "10"}
+    pep_d = {"sequence": "BUZZBUZZ", "weight": "10"}
+
+    # Now set up a situation where the heuristic matters.
+    # A has more peptides, but B has the largest weight.
+    # Note this holds for both sum and max!
+    edges = [
+        (pep_b, "A"),
+        (pep_c, "A"),
+        (pep_d, "A"),
+        (pep_a, "B"),
+        (pep_b, "B"),
+    ]
+
+    edges = pl.from_records(
+        edges,
+        orient="row",
+        schema=("peptide", "proteins"),
+    ).unnest("peptide")
+
+    tbl = edges_to_peptides(edges)
+
+    inferred = infer(tbl, use_max_weight=use_max_weight, **kwargs)
+
+    logger.info("Got result: %s", inferred)
+
+    assert_valid_grouping_table(inferred)
+
+    assert set(map(tuple, inferred.get_column("protein_group"))) == {
+        ("A",),
+        ("B",),
+    }
+
+    assert inferred.select("peptide", "protein_group").sort(
+        "peptide"
+    ).rows() == [
+        ("APEPTIDEK", ["B"]),
+        ("BPEPTIDEK", ["B"]),
+        ("BUZZBUZZ", ["A"]),
+        ("FIZZBUZZ", ["A"]),
+    ]
+
+
 def test_benchmark_infer_sparse_graph_mock(
     benchmark, inference_method, benchmark_mock_peptides, sparray_fmt
 ):
