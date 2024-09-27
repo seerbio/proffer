@@ -146,7 +146,9 @@ def two_components(connected_component, connected_component2) -> pl.DataFrame:
     )
 
 
-@pytest.fixture(params=[1_000 * int(2**i) for i in range(7)])
+@pytest.fixture(
+    params=[1000, 2000, 4000, 8000, 16_000, 24_000, 32_000, 48_000, 64_000]
+)
 def benchmark_real_precursors(request, real_precursors) -> pl.LazyFrame:
     n_precs = request.param
 
