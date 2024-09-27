@@ -35,7 +35,9 @@ def infer(
     peptides_table: _Union[_pl.DataFrame, _pl.LazyFrame],
     peptide_column: _Union[str, _pl.Expr] = "sequence",
     protein_column: _Union[str, _pl.Expr] = "proteins",
-    heuristic: _Literal[None, "len", "nsp", "errprob", "qvalue"] = None,
+    heuristic: _Literal[
+        None, "len", "nsp", "errprob", "qvalue"
+    ] = None,  # noqa: F821
     errprob_column: _Union[None, str, _pl.Expr] = None,
     qvalue_column: _Union[None, str, _pl.Expr] = None,
     weight_column: _Union[None, str, _pl.Expr] = None,
@@ -127,7 +129,9 @@ def infer(
 
 
 def get_heuristic(
-    heuristic: _Literal[None, "len", "nsp", "errprob", "qvalue"] = None,
+    heuristic: _Literal[
+        None, "len", "nsp", "errprob", "qvalue"
+    ] = None,  # noqa: F821
     errprob_column: _Union[None, str, _pl.Expr] = None,
     qvalue_column: _Union[None, str, _pl.Expr] = None,
 ) -> _Tuple[_Optional[_pl.Expr], bool]:
@@ -233,7 +237,7 @@ def infer_sparse_conncomp(
     matrix: _sparray,
     weights: np.ndarray = None,
     use_max_weight: bool = False,
-    infer_form: _Optional[_Literal["csr", "csc"]] = None,
+    infer_form: _Optional[_Literal["csr", "csc"]] = None,  # noqa: F821
     parallel_kwargs: dict = None,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
     """
