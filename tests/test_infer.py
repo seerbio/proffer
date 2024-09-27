@@ -334,7 +334,6 @@ def test_infer_end_to_end(dataset, kwargs):
 @pytest.mark.parametrize(
     "kwargs",
     [
-        dict(),
         dict(errprob_column="PEP"),
         dict(errprob_column=pl.col("PEP")),
     ],
@@ -387,7 +386,6 @@ def test_infer_nsp_heuristic(kwargs):
 @pytest.mark.parametrize(
     "kwargs",
     [
-        dict(),
         dict(errprob_column="PEP"),
         dict(errprob_column=pl.col("PEP")),
     ],
@@ -443,7 +441,6 @@ def test_infer_errprob_heuristic(kwargs):
 @pytest.mark.parametrize(
     "kwargs",
     [
-        dict(),
         dict(qvalue_column="q-value"),
         dict(qvalue_column=pl.col("q-value")),
     ],
@@ -551,6 +548,23 @@ def test_infer_custom_heuristic(use_max_weight, kwargs):
         ("BUZZBUZZ", ["A"]),
         ("FIZZBUZZ", ["A"]),
     ]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(heuristic="nsp"),
+        dict(heuristic="errprob"),
+        dict(heuristic="qvalue"),
+        dict(heuristic="__does_not_exist"),
+    ],
+)
+def test_infer_invalid_heuristics(dataset, kwargs):
+    """
+    Test that an error occurs when incorrectly specifying a heuristic.
+    """
+    with pytest.raises(ValueError):
+        infer(dataset, **kwargs)
 
 
 def test_benchmark_infer_sparse_graph_mock(
