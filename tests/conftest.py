@@ -40,6 +40,8 @@ def real_precursors() -> pl.LazyFrame:
             "Charge",
         ),
         proteins="proteins",
+        qvalue="precursor-qvalue",
+        errprob="precursor-errprob",
     )
 
 
@@ -148,10 +150,7 @@ def two_components(connected_component, connected_component2) -> pl.DataFrame:
 def benchmark_real_precursors(request, real_precursors) -> pl.LazyFrame:
     n_precs = request.param
 
-    return real_precursors.select(
-        "sequence",
-        "proteins",
-    ).limit(n_precs)
+    return real_precursors.limit(n_precs)
 
 
 @pytest.fixture(params=[100 * int(2**i) for i in range(7)])

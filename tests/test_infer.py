@@ -602,4 +602,28 @@ def test_benchmark_infer_sparse_graph_real(
     result = benchmark(inference_method, mat)
 
 
-# TODO: benchmark end-to-end w/ various heuristics
+@pytest.mark.parametrize(
+    "heuristic",
+    [
+        "len",
+        "nsp",
+        "errprob",
+        "qvalue",
+    ],
+)
+def test_benchmark_infer_end_to_end_real(
+    benchmark, benchmark_real_precursors, heuristic
+):
+    """
+    Benchmark running inference on a sparse matrix.
+
+    Note that we try all combinations of format in finding connected components and in
+    inference through the combination of the sparray_fmt and inference_method fixtures.
+    """
+    result = benchmark(
+        infer,
+        benchmark_real_precursors,
+        heuristic=heuristic,
+        errprob_column="errprob",
+        qvalue_column="qvalue",
+    )
