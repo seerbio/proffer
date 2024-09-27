@@ -1,6 +1,6 @@
 <img alt="scry logo" src="./static/proffer-logo.png" height="128" align="left" style="margin: 8px">
 
-**Proffer** is fast and flexible tool for protein inference in bottom-up proteomics experiments.
+**Proffer** is fast and flexible tool for *pro*tein in*fer*ence in bottom-up proteomics experiments.
 
 ## Installation  
 
@@ -13,6 +13,23 @@ pip install proffer
 ## Basic Usage  
 
 **TODO**: describe usage
+
+## Python usage
+
+To use Proffer in your Python code, call `proffer.infer` with a Polars DataFrame:
+
+```python
+import proffer
+
+result_frame = proffer.infer(polars_frame)
+```
+
+It is possible to configure the column names used, as well as the approach used to pick protein groups.
+To learn more about the available options you can run:
+
+```python
+help(proffer.infer)
+```
 
 ## Usage with Scry
 
