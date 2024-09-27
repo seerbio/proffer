@@ -12,6 +12,7 @@ from typing import (
     Union as _Union,
 )
 
+from joblib import Parallel, delayed
 import numpy as _np
 import numpy as np
 import polars as _pl
@@ -233,6 +234,7 @@ def infer_sparse_conncomp(
     weights: np.ndarray = None,
     use_max_weight: bool = False,
     infer_form: _Optional[_Literal["csr", "csc"]] = None,
+    parallel_kwargs: dict = None,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
     """
     Given a matrix-encoded graph, perform inference in parallel on connected components. For more information, see
@@ -257,9 +259,8 @@ def infer_sparse_conncomp(
     if weights is None:
         weights = np.ones(n_peps)
 
-    result = []
-    proteotypicity = np.zeros(n_peps, dtype=bool)
-    for submat, peps, prots in _iter_connected_components(matrix):
+    def infer_component(comp):
+        submat, peps, prots = comp
         # If requested, convert submatrix form
         if infer_form is not None:
             submat = _to_canonical(submat, infer_form)
@@ -267,6 +268,26 @@ def infer_sparse_conncomp(
         # Run inference
         res, ptyp = infer_sparse_graph(submat, weights[peps], use_max_weight)
 
+        return prots, peps, res, ptyp
+
+    result = []
+    proteotypicity = np.zeros(n_peps, dtype=bool)
+
+    par = Parallel(
+        **dict(
+            # defaults
+            n_jobs=-1,  # Use number of cores
+            backend="loky",  # Will use processes to avoid Python GIL
+            # overrides from user
+            **parallel_kwargs or {},
+        ),
+        return_as="generator_unordered",
+    )
+    par_res_iter = par(
+        map(delayed(infer_component), _iter_connected_components(matrix))
+    )
+
+    for prots, peps, res, ptyp in par_res_iter:
         # Convert the result back to outer indices
         result += [(prots[ks], peps[vs]) for ks, vs in res]
         proteotypicity[peps] = ptyp
