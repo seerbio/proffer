@@ -20,4 +20,4 @@ except ImportError:
         pass
 
 # Here is where we can export public functions and classes.
-# TODO
+from .infer import infer
