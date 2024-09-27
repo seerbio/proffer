@@ -149,6 +149,7 @@ def get_heuristic(
     """
     if heuristic is None or heuristic == "len":
         return None, False
+
     elif heuristic in ("nsp", "errprob"):
         if errprob_column is None:
             raise ValueError(
@@ -157,10 +158,13 @@ def get_heuristic(
         elif not isinstance(errprob_column, _pl.Expr):
             errprob_column = _pl.col(errprob_column)
 
+        _weight_col = 1.0 - errprob_column
+
         if heuristic == "nsp":
-            raise NotImplementedError("TODO: nsp heuristic")
+            return _weight_col, False
         elif heuristic == "errprob":
-            raise NotImplementedError("TODO: errprob heuristic")
+            return _weight_col, True
+
     elif heuristic == "qvalue":
         if qvalue_column is None:
             raise ValueError(
@@ -169,7 +173,7 @@ def get_heuristic(
         elif not isinstance(qvalue_column, _pl.Expr):
             qvalue_column = _pl.col(qvalue_column)
 
-        raise NotImplementedError("TODO: qvalue heuristic")
+        return 1.0 - qvalue_column, True
 
     raise ValueError("Unsupported heuristic: " + heuristic)
 

@@ -342,10 +342,10 @@ def test_infer_nsp_heuristic(kwargs):
     """
     Test that inference on peptides with posterior error probabilities functions as expected.
     """
-    pep_a = {"sequence": "APEPTIDEK", "PEP": "0.01"}
-    pep_b = {"sequence": "BPEPTIDEK", "PEP": "0.5"}
-    pep_c = {"sequence": "FIZZBUZZ", "PEP": "0.75"}
-    pep_d = {"sequence": "BUZZBUZZ", "PEP": "0.75"}
+    pep_a = {"sequence": "APEPTIDEK", "PEP": 0.01}
+    pep_b = {"sequence": "BPEPTIDEK", "PEP": 0.5}
+    pep_c = {"sequence": "FIZZBUZZ", "PEP": 0.75}
+    pep_d = {"sequence": "BUZZBUZZ", "PEP": 0.75}
 
     # Now set up a situation where the heurstic matters.
     # A has more peptides, but B has the highest NSP.
@@ -373,6 +373,11 @@ def test_infer_nsp_heuristic(kwargs):
 
     assert_valid_grouping_table(inferred)
 
+    assert set(map(tuple, inferred.get_column("protein_group"))) == {
+        ("A",),
+        ("B",),
+    }
+
     assert inferred.select("peptide", "protein_group").sort(
         "peptide"
     ).rows() == [
@@ -394,10 +399,10 @@ def test_infer_errprob_heuristic(kwargs):
     """
     Test that inference on peptides with posterior error probabilities functions as expected.
     """
-    pep_a = {"sequence": "APEPTIDEK", "PEP": "0.005"}
-    pep_b = {"sequence": "BPEPTIDEK", "PEP": "0.05"}
-    pep_c = {"sequence": "FIZZBUZZ", "PEP": "0.01"}
-    pep_d = {"sequence": "BUZZBUZZ", "PEP": "0.01"}
+    pep_a = {"sequence": "APEPTIDEK", "PEP": 0.005}
+    pep_b = {"sequence": "BPEPTIDEK", "PEP": 0.05}
+    pep_c = {"sequence": "FIZZBUZZ", "PEP": 0.01}
+    pep_d = {"sequence": "BUZZBUZZ", "PEP": 0.01}
 
     # Now set up a situation where the heuristic matters.
     # A has more peptides, but B has the lowest PEP.
@@ -449,10 +454,10 @@ def test_infer_qvalue_heuristic(kwargs):
     """
     Test that inference on peptides with q-values functions as expected.
     """
-    pep_a = {"sequence": "APEPTIDEK", "q-value": "0.005"}
-    pep_b = {"sequence": "BPEPTIDEK", "q-value": "0.05"}
-    pep_c = {"sequence": "FIZZBUZZ", "q-value": "0.01"}
-    pep_d = {"sequence": "BUZZBUZZ", "q-value": "0.01"}
+    pep_a = {"sequence": "APEPTIDEK", "q-value": 0.005}
+    pep_b = {"sequence": "BPEPTIDEK", "q-value": 0.05}
+    pep_c = {"sequence": "FIZZBUZZ", "q-value": 0.01}
+    pep_d = {"sequence": "BUZZBUZZ", "q-value": 0.01}
 
     # Now set up a situation where the heuristic matters.
     # A has more peptides, but B has the lowest q-value.
@@ -505,10 +510,10 @@ def test_infer_custom_heuristic(use_max_weight, kwargs):
     """
     Test that inference on peptides with custom weights behaves as expected.
     """
-    pep_a = {"sequence": "APEPTIDEK", "weight": "100"}
-    pep_b = {"sequence": "BPEPTIDEK", "weight": "1"}
-    pep_c = {"sequence": "FIZZBUZZ", "weight": "10"}
-    pep_d = {"sequence": "BUZZBUZZ", "weight": "10"}
+    pep_a = {"sequence": "APEPTIDEK", "weight": 100}
+    pep_b = {"sequence": "BPEPTIDEK", "weight": 1}
+    pep_c = {"sequence": "FIZZBUZZ", "weight": 10}
+    pep_d = {"sequence": "BUZZBUZZ", "weight": 10}
 
     # Now set up a situation where the heuristic matters.
     # A has more peptides, but B has the largest weight.
