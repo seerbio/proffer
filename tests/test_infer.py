@@ -331,6 +331,171 @@ def test_infer_end_to_end(dataset, kwargs):
     )
 
 
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(),
+        dict(errprob_column="PEP"),
+        dict(errprob_column=pl.col("PEP")),
+    ],
+)
+def test_infer_nsp_heuristic(kwargs):
+    """
+    Test that inference on peptides with posterior error probabilities functions as expected.
+    """
+    pep_a = {"sequence": "APEPTIDEK", "PEP": "0.01"}
+    pep_b = {"sequence": "BPEPTIDEK", "PEP": "0.5"}
+    pep_c = {"sequence": "FIZZBUZZ", "PEP": "0.75"}
+    pep_d = {"sequence": "BUZZBUZZ", "PEP": "0.75"}
+
+    # Now set up a situation where the heurstic matters.
+    # A has more peptides, but B has the highest NSP.
+    # NSP(A) == (1 - 0.5) + (1 - 0.75) + (1 - 0.75)  == 1.00
+    # NSP(B) == (1 - 0.01) + (1 - 0.5)               == 1.49
+    edges = [
+        (pep_b, "A"),
+        (pep_c, "A"),
+        (pep_d, "A"),
+        (pep_a, "B"),
+        (pep_b, "B"),
+    ]
+
+    edges = pl.from_records(
+        edges,
+        orient="row",
+        schema=("peptide", "proteins"),
+    ).unnest("peptide")
+
+    tbl = edges_to_peptides(edges)
+
+    inferred = infer(tbl, heuristic="nsp", **kwargs)
+
+    logger.info("Got result: %s", inferred)
+
+    assert_valid_grouping_table(inferred)
+
+    assert inferred.select("peptide", "protein_group").sort(
+        "peptide"
+    ).rows() == [
+        ("APEPTIDEK", ["B"]),
+        ("BPEPTIDEK", ["B"]),
+        ("BUZZBUZZ", ["A"]),
+        ("FIZZBUZZ", ["A"]),
+    ]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(),
+        dict(errprob_column="PEP"),
+        dict(errprob_column=pl.col("PEP")),
+    ],
+)
+def test_infer_pep_heuristic(kwargs):
+    """
+    Test that inference on peptides with posterior error probabilities functions as expected.
+    """
+    pep_a = {"sequence": "APEPTIDEK", "PEP": "0.005"}
+    pep_b = {"sequence": "BPEPTIDEK", "PEP": "0.05"}
+    pep_c = {"sequence": "FIZZBUZZ", "PEP": "0.01"}
+    pep_d = {"sequence": "BUZZBUZZ", "PEP": "0.01"}
+
+    # Now set up a situation where the heuristic matters.
+    # A has more peptides, but B has the lowest PEP.
+    edges = [
+        (pep_b, "A"),
+        (pep_c, "A"),
+        (pep_d, "A"),
+        (pep_a, "B"),
+        (pep_b, "B"),
+    ]
+
+    edges = pl.from_records(
+        edges,
+        orient="row",
+        schema=("peptide", "proteins"),
+    ).unnest("peptide")
+
+    tbl = edges_to_peptides(edges)
+
+    inferred = infer(tbl, heuristic="pep", **kwargs)
+
+    logger.info("Got result: %s", inferred)
+
+    assert_valid_grouping_table(inferred)
+
+    assert set(map(tuple, inferred.get_column("protein_group"))) == {
+        ("A",),
+        ("B",),
+    }
+
+    assert inferred.select("peptide", "protein_group").sort(
+        "peptide"
+    ).rows() == [
+        ("APEPTIDEK", ["B"]),
+        ("BPEPTIDEK", ["B"]),
+        ("BUZZBUZZ", ["A"]),
+        ("FIZZBUZZ", ["A"]),
+    ]
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(),
+        dict(qvalue_column="q-value"),
+        dict(qvalue_column=pl.col("q-value")),
+    ],
+)
+def test_infer_qvalue_heuristic(kwargs):
+    """
+    Test that inference on peptides with q-values functions as expected.
+    """
+    pep_a = {"sequence": "APEPTIDEK", "q-value": "0.005"}
+    pep_b = {"sequence": "BPEPTIDEK", "q-value": "0.05"}
+    pep_c = {"sequence": "FIZZBUZZ", "q-value": "0.01"}
+    pep_d = {"sequence": "BUZZBUZZ", "q-value": "0.01"}
+
+    # Now set up a situation where the heuristic matters.
+    # A has more peptides, but B has the lowest q-value.
+    edges = [
+        (pep_b, "A"),
+        (pep_c, "A"),
+        (pep_d, "A"),
+        (pep_a, "B"),
+        (pep_b, "B"),
+    ]
+
+    edges = pl.from_records(
+        edges,
+        orient="row",
+        schema=("peptide", "proteins"),
+    ).unnest("peptide")
+
+    tbl = edges_to_peptides(edges)
+
+    inferred = infer(tbl, heuristic="qvalue", **kwargs)
+
+    logger.info("Got result: %s", inferred)
+
+    assert_valid_grouping_table(inferred)
+
+    assert set(map(tuple, inferred.get_column("protein_group"))) == {
+        ("A",),
+        ("B",),
+    }
+
+    assert inferred.select("peptide", "protein_group").sort(
+        "peptide"
+    ).rows() == [
+        ("APEPTIDEK", ["B"]),
+        ("BPEPTIDEK", ["B"]),
+        ("BUZZBUZZ", ["A"]),
+        ("FIZZBUZZ", ["A"]),
+    ]
+
+
 def test_benchmark_infer_sparse_graph_mock(
     benchmark, inference_method, benchmark_mock_peptides, sparray_fmt
 ):
@@ -359,3 +524,6 @@ def test_benchmark_infer_sparse_graph_real(
     mat = to_canonical(mat, sparray_fmt)
 
     result = benchmark(inference_method, mat)
+
+
+# TODO: benchmark end-to-end w/ various heuristics
