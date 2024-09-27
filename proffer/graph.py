@@ -29,7 +29,10 @@ def edges_to_peptides(
 ) -> _pl.LazyFrame:
     """
     Convert a table with a row per peptide-protein edge into a table with a row per peptide,
-    suitable for use by `build_sparse_graph`.
+    suitable for use by `build_sparse_graph`. All columns of the provided frame will be preserved,
+    but only a single arbitrary value will be preserved for each peptide. In most cases, callers
+    should take care to ensure that the set of provided columns has only a single value for each
+    peptide!
 
     Parameters
     ----------
@@ -49,8 +52,13 @@ def edges_to_peptides(
     if not isinstance(protein_column, _pl.Expr):
         protein_column = _pl.col(protein_column)
 
+    prot_colname = next(
+        iter(_tbl.lazy().select(protein_column).collect_schema())
+    )
+
     return _tbl.group_by(peptide_column).agg(
         protein_column.unique(),
+        _pl.exclude(prot_colname).first(),
     )
 
 

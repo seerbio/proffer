@@ -38,6 +38,7 @@ def infer(
     errprob_column: _Union[None, str, _pl.Expr] = None,
     qvalue_column: _Union[None, str, _pl.Expr] = None,
     weight_column: _Union[None, str, _pl.Expr] = None,
+    use_max_weight: _Optional[bool] = None,
 ) -> _pl.DataFrame:
     """
     Given a table of peptides, perform inference and return a Polars DataFrame of protein groups.
@@ -54,6 +55,8 @@ def infer(
                     heuristic is one of "nsp" or "errprob".
     qvalue_column: A column name or `Expr` whose value is peptide q-value. Required when heuristic is "qvalue".
     weight_column: A column name or `Expr` giving peptide weights. All values must be finite and positive.
+    use_max_weight: True if weights should be summed to give protein weights, or False to use the sum. Ignored unless
+                    `weight_column` is specified.
 
     Returns
     -------
@@ -62,18 +65,27 @@ def infer(
         - `protein_group`: Column containing lists of protein identifiers, specifying each peptide's group
         - `proteotypic`: Column with boolean proteotypicity for each peptide
     """
-    weights_expr, use_max_weight = get_heuristic(
-        heuristic,
-        errprob_column,
-        qvalue_column,
-        weight_column,
-    )
+    if weight_column is not None:
+        weights_expr = (
+            weight_column
+            if isinstance(weight_column, _pl.Expr)
+            else _pl.col(weight_column)
+        )
+    else:
+        weights_expr, use_max_weight = get_heuristic(
+            heuristic,
+            errprob_column,
+            qvalue_column,
+        )
 
     if weights_expr is not None:
+        if not isinstance(peptide_column, _pl.Expr):
+            peptide_column = _pl.col(peptide_column)
+
         _data = peptides_table.with_columns(
             __peptide=_pl.struct(
-                peptide_column,
-                weights_expr,
+                peptide_column.alias("__sequence"),
+                weights_expr.alias("__weight"),
             )
         )
         peptide_column = "__peptide"
@@ -91,7 +103,12 @@ def infer(
     if weights_expr is None:
         weights = None
     else:
-        weights = np.array([w for _, w in peps])
+        # Unpack peptide-weight structs
+        weights = np.array(
+            [p["__weight"] for p in peps],
+            dtype=_np.float64,
+        )
+        peps = np.array([p["__sequence"] for p in peps])
 
     # Run inference
     res, ptyp = infer_sparse_conncomp(
@@ -108,11 +125,53 @@ def infer(
     )
 
 
-def get_heuristic(*args, **kwargs):
+def get_heuristic(
+    heuristic: _Literal[None, "len", "nsp", "errprob", "qvalue"] = None,
+    errprob_column: _Union[None, str, _pl.Expr] = None,
+    qvalue_column: _Union[None, str, _pl.Expr] = None,
+) -> _Tuple[_Optional[_pl.Expr], bool]:
     """
-    TODO
+    Given a heuristic name or column of weights, return an appropriate expression and reduction strategy (max or sum).
+
+    Parameters
+    ----------
+    heuristic: The name of a built-in heuristic (one of "len", "nsp", "errprob", "qvalue"), or None. When unspecified
+               (or None) the default "len" will be used.
+    errprob_column: A column name or `Expr` whose value is peptide posterior error probability (PEP). Required when
+                    heuristic is one of "nsp" or "errprob", otherwise ignored.
+    qvalue_column: A column name or `Expr` whose value is peptide q-value. Required when heuristic is "qvalue",
+                   otherwise ignored.
+
+    Returns
+    -------
+    weight_expr: polars.Expr giving weights for each peptide row, or `None` to use equal weights
+    use_max_weight: True if weights should be summed to give protein weights, or False to use the sum.
     """
-    return None, False
+    if heuristic is None or heuristic == "len":
+        return None, False
+    elif heuristic in ("nsp", "errprob"):
+        if errprob_column is None:
+            raise ValueError(
+                f'errprob column must be specified for heuristic "{heuristic}"'
+            )
+        elif not isinstance(errprob_column, _pl.Expr):
+            errprob_column = _pl.col(errprob_column)
+
+        if heuristic == "nsp":
+            raise NotImplementedError("TODO: nsp heuristic")
+        elif heuristic == "errprob":
+            raise NotImplementedError("TODO: errprob heuristic")
+    elif heuristic == "qvalue":
+        if qvalue_column is None:
+            raise ValueError(
+                f'qvalue column must be specified for heuristic "{heuristic}"'
+            )
+        elif not isinstance(qvalue_column, _pl.Expr):
+            qvalue_column = _pl.col(qvalue_column)
+
+        raise NotImplementedError("TODO: qvalue heuristic")
+
+    raise ValueError("Unsupported heuristic: " + heuristic)
 
 
 def peptides_group_frame(

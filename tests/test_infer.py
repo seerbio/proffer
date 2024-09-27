@@ -392,7 +392,7 @@ def test_infer_nsp_heuristic(kwargs):
         dict(errprob_column=pl.col("PEP")),
     ],
 )
-def test_infer_pep_heuristic(kwargs):
+def test_infer_errprob_heuristic(kwargs):
     """
     Test that inference on peptides with posterior error probabilities functions as expected.
     """
@@ -419,7 +419,7 @@ def test_infer_pep_heuristic(kwargs):
 
     tbl = edges_to_peptides(edges)
 
-    inferred = infer(tbl, heuristic="pep", **kwargs)
+    inferred = infer(tbl, heuristic="errprob", **kwargs)
 
     logger.info("Got result: %s", inferred)
 
