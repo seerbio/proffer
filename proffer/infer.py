@@ -36,8 +36,8 @@ def infer(
     peptide_column: _Union[str, _pl.Expr] = "sequence",
     protein_column: _Union[str, _pl.Expr] = "proteins",
     heuristic: _Literal[
-        None, "len", "nsp", "errprob", "qvalue"
-    ] = None,  # noqa: F821
+        None, "len", "nsp", "errprob", "qvalue"  # noqa: F821
+    ] = None,
     errprob_column: _Union[None, str, _pl.Expr] = None,
     qvalue_column: _Union[None, str, _pl.Expr] = None,
     weight_column: _Union[None, str, _pl.Expr] = None,
@@ -130,8 +130,8 @@ def infer(
 
 def get_heuristic(
     heuristic: _Literal[
-        None, "len", "nsp", "errprob", "qvalue"
-    ] = None,  # noqa: F821
+        None, "len", "nsp", "errprob", "qvalue"  # noqa: F821
+    ] = None,
     errprob_column: _Union[None, str, _pl.Expr] = None,
     qvalue_column: _Union[None, str, _pl.Expr] = None,
 ) -> _Tuple[_Optional[_pl.Expr], bool]:
