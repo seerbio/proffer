@@ -1,0 +1,146 @@
+"""
+`proffer.py`: CLI for Proffer
+"""
+
+import logging
+
+import click
+
+from . import infer
+from .io import read_dataset, write_result
+
+_logger = logging.getLogger(__name__)
+
+
+@click.command()
+@click.argument(
+    "location",
+    help="The path or URI of a tabular result file.",
+)
+@click.option(
+    "-f",
+    "--format",
+    required=False,
+    default="csv",
+    help='The format of the file, e.g. "csv", "parquet", etc.',
+)
+@click.option(
+    "--peptide-column",
+    required=False,
+    default="peptide",
+    help="The name of the column giving peptide identifiers",
+)
+@click.option(
+    "--proteins-column",
+    required=False,
+    default="proteinIds",
+    help="The name of the column giving proteins identifiers",
+)
+@click.option(
+    "--protein-delim",
+    required=False,
+    default=";",
+    help="The delimiter between protein identifiers, if using a string-valued column",
+)
+@click.option(
+    "--heuristic",
+    required=False,
+    default="nsp",
+    help='The built-in heuristic used to compute peptide/protein weights. One of "len", "nsp", "errprob", "qvalue".',
+)
+@click.option(
+    "--errprob-column",
+    required=False,
+    default="posterior_error_prob",
+    help='The name of the column giving peptide posterior error probabilities (required if heuristic is "nsp" or "errprob")',
+)
+@click.option(
+    "--qvalue-column",
+    required=False,
+    default="q-value",
+    help='The name of the column giving peptide q-values (required if heuristic is "qvalue")',
+)
+@click.option(
+    "--weight-column",
+    required=False,
+    help="The name of a column giving peptide weights. If specified, heuristic is ignored.",
+)
+@click.option(
+    "--use-max-weight/--use-sum-weight",
+    required=False,
+    default=True,
+    help="If peptide weights should be combined by max or sum to determine protein weights. Ignored unless weight-column is specified.",
+)
+@click.option(
+    "-v",
+    "--verbose",
+    count=True,
+    help="Increase the level of verbosity. May be specified multiple times.",
+)
+@click.option(
+    "-q",
+    "--quiet",
+    count=True,
+    help="Decrease the level of verbosity. May be specified multiple times.",
+)
+def main(
+    location,
+    format,
+    peptide_column,
+    protein_column,
+    protein_delim,
+    heuristic,
+    errprob_column,
+    qvalue_column,
+    weight_column,
+    use_max_weight,
+    verbose,
+    quiet,
+):
+    """
+    CLI for the Scry search pipeline. Parameters should be specified using
+    exactly one of the JSON/TOML options listed below.
+    """
+
+    set_log_level(verbose, quiet)
+
+    result = infer(
+        read_dataset(
+            location,
+            format,
+            peptide_column,
+            protein_column,
+            protein_delim,
+        ),
+        peptide_column=peptide_column,
+        protein_column=protein_column,
+        heuristic=heuristic,
+        errprob_column=errprob_column,
+        qvalue_column=qvalue_column,
+        weight_column=weight_column,
+        use_max_weight=use_max_weight,
+    )
+
+    write_result(result)
+
+
+def set_log_level(verbose: int, quiet: int):
+    """
+    Set up the logger based on the specified flags.
+    """
+
+    if verbose and quiet:
+        raise ValueError(
+            "The --verbose and --quiet flags are mutually exclusive!"
+        )
+
+    _def = 2  # WARNING
+    _lvls = [
+        logging.CRITICAL,
+        logging.ERROR,
+        logging.WARNING,
+        logging.INFO,
+        logging.DEBUG,
+    ]
+
+    logging.basicConfig(level=_lvls[_def - quiet + verbose])
