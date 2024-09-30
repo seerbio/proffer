@@ -51,7 +51,7 @@ _logger = logging.getLogger(__name__)
 @click.option(
     "--heuristic",
     required=False,
-    default="nsp",
+    default="len",
     help='The built-in heuristic used to compute peptide/protein weights. One of "len", "nsp", "errprob", "qvalue".',
 )
 @click.option(

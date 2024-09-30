@@ -18,6 +18,23 @@ After installation, you can run the `proffer` CLI tool:
 proffer data/percolator.txt --format tsv
 ```
 
+You can also load results directly from any URI supported by [`fsspec`](https://filesystem-spec.readthedocs.io/en/latest/)
+
+```shell
+# HTTP(S)
+proffer https://github.com/seerbio/proffer/raw/refs/heads/main/data/percolator.txt --format tsv
+
+# S3
+pip install proffer[s3]  # ensure libraries for S3 support are installed
+proffer s3://bucket/key/results.parquet --format parquet
+```
+
+Basic support is included for thresholding peptide identifications before inference:
+
+```shell
+proffer data/percolator.txt --format tsv --qvalue-threshold 0.01
+```
+
 By default output is written in JSON format to stdout.
 Alternatively, the `-o` flag can be used to write results to Parquet:
 
