@@ -7,7 +7,7 @@ import logging
 import click
 
 from . import infer
-from .io import read_dataset, write_result
+from .io import read_dataset  # , write_result  # TODO
 
 _logger = logging.getLogger(__name__)
 
@@ -15,7 +15,6 @@ _logger = logging.getLogger(__name__)
 @click.command()
 @click.argument(
     "location",
-    help="The path or URI of a tabular result file.",
 )
 @click.option(
     "-f",
@@ -87,7 +86,7 @@ def main(
     location,
     format,
     peptide_column,
-    protein_column,
+    proteins_column,
     protein_delim,
     heuristic,
     errprob_column,
@@ -98,8 +97,7 @@ def main(
     quiet,
 ):
     """
-    CLI for the Scry search pipeline. Parameters should be specified using
-    exactly one of the JSON/TOML options listed below.
+    Perform protein inference on peptide identification results.
     """
 
     set_log_level(verbose, quiet)
@@ -109,11 +107,11 @@ def main(
             location,
             format,
             peptide_column,
-            protein_column,
+            proteins_column,
             protein_delim,
         ),
         peptide_column=peptide_column,
-        protein_column=protein_column,
+        protein_column=proteins_column,
         heuristic=heuristic,
         errprob_column=errprob_column,
         qvalue_column=qvalue_column,
@@ -121,7 +119,8 @@ def main(
         use_max_weight=use_max_weight,
     )
 
-    write_result(result)
+    # TODO
+    # write_result(result)
 
 
 def set_log_level(verbose: int, quiet: int):
