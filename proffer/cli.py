@@ -140,7 +140,12 @@ def main(
     )
     _logger.info(
         "Found %d protein groups",
-        result.lazy().select(_pl.len()).collect().item(),
+        result.lazy()
+        .select(
+            _pl.col("protein_group").list.sort().list.join(";").n_unique(),
+        )
+        .collect()
+        .item(),
     )
 
     # TODO
