@@ -42,6 +42,11 @@ _logger = logging.getLogger(__name__)
     help="The delimiter between protein identifiers, if using a string-valued column",
 )
 @click.option(
+    "--qvalue-threshold",
+    required=False,
+    help="If specified, use only peptides with q-value less than the given threshold",
+)
+@click.option(
     "--heuristic",
     required=False,
     default="nsp",
@@ -57,7 +62,7 @@ _logger = logging.getLogger(__name__)
     "--qvalue-column",
     required=False,
     default="q-value",
-    help='The name of the column giving peptide q-values (required if heuristic is "qvalue")',
+    help='The name of the column giving peptide q-values (required if heuristic is "qvalue", or if a qvalue-threshold is used)',
 )
 @click.option(
     "--weight-column",
@@ -88,6 +93,7 @@ def main(
     peptide_column,
     proteins_column,
     protein_delim,
+    qvalue_threshold,
     heuristic,
     errprob_column,
     qvalue_column,
@@ -109,6 +115,8 @@ def main(
             peptide_column,
             proteins_column,
             protein_delim,
+            float(qvalue_threshold),
+            qvalue_column,
         ),
         peptide_column=peptide_column,
         protein_column=proteins_column,

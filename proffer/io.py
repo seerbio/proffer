@@ -19,6 +19,8 @@ def read_dataset(
     peptide_column: str,
     protein_column: str,
     protein_delim: str,
+    qvalue_threshold: float,
+    qvalue_column: str,
     **kwargs,
 ):
     """
@@ -47,6 +49,16 @@ def read_dataset(
     assert (
         protein_column in schema
     ), f"Did not find protein_column ({protein_column}) in ({list(schema.keys())})"
+
+    if qvalue_threshold:
+        assert qvalue_column, f"qvalue_column not specified!"
+        assert (
+            qvalue_column in schema
+        ), f"Did not find qvalue_column ({qvalue_column}) in ({list(schema.keys())})"
+
+        df = df.filter(
+            _pl.col(qvalue_column) <= qvalue_threshold,
+        )
 
     if schema[protein_column] == _pl.List:
         # OK
