@@ -3,8 +3,10 @@
 """
 
 import logging
+from time import time as _time
 
 import click
+import polars as _pl
 
 from . import infer
 from .io import read_dataset  # , write_result  # TODO
@@ -108,6 +110,8 @@ def main(
 
     set_log_level(verbose, quiet)
 
+    start = _time()
+
     result = infer(
         read_dataset(
             location,
@@ -125,6 +129,18 @@ def main(
         qvalue_column=qvalue_column,
         weight_column=weight_column,
         use_max_weight=use_max_weight,
+    )
+
+    stop = _time()
+
+    _logger.info(
+        "Finished inference for %d peptides in %.02f sec",
+        len(result),
+        stop - start,
+    )
+    _logger.info(
+        "Found %d protein groups",
+        result.lazy().select(_pl.len()).collect().item(),
     )
 
     # TODO
