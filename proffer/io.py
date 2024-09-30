@@ -4,6 +4,7 @@
 
 import logging as _logging
 from os import PathLike as _PathLike
+from sys import stdout as _stdout
 from urllib.parse import urlparse as _urlparse
 
 import fsspec as _fsspec
@@ -73,6 +74,26 @@ def read_dataset(
             protein_column: _pl.col(protein_column).str.split(protein_delim),
         }
     )
+
+
+def write_result(result, location=None):
+    """
+    Write the results of inference to the given location, or stdout.
+
+    Parameters
+    ----------
+    result: polars.DataFrame
+        The results of inference
+    location: PathLike
+        The location to write the results to. If unspecified or `None`, write to stdout.
+    """
+    if location is None:
+        result.write_json(_stdout)
+        return
+
+    with get_filesystem(location).open(location, "w") as f:
+        # TODO: allow picking a format
+        result.write_parquet(location)
 
 
 def get_filesystem(uri: str, **kwargs) -> _fsspec.AbstractFileSystem:

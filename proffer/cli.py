@@ -9,7 +9,7 @@ import click
 import polars as _pl
 
 from . import infer
-from .io import read_dataset  # , write_result  # TODO
+from .io import read_dataset, write_result
 
 _logger = logging.getLogger(__name__)
 
@@ -78,6 +78,12 @@ _logger = logging.getLogger(__name__)
     help="If peptide weights should be combined by max or sum to determine protein weights. Ignored unless weight-column is specified.",
 )
 @click.option(
+    "-o",
+    "--output",
+    required=False,
+    help="File path or URI where results should be written",
+)
+@click.option(
     "-v",
     "--verbose",
     count=True,
@@ -101,6 +107,7 @@ def main(
     qvalue_column,
     weight_column,
     use_max_weight,
+    output,
     verbose,
     quiet,
 ):
@@ -148,8 +155,7 @@ def main(
         .item(),
     )
 
-    # TODO
-    # write_result(result)
+    write_result(result, location=output)
 
 
 def set_log_level(verbose: int, quiet: int):
