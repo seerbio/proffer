@@ -19,22 +19,34 @@ def read_dataset(
     peptide_column: str,
     protein_column: str,
     protein_delim: str,
+    **kwargs,
 ):
     """
     Read a dataset using Polars. Handles reading the file and parsing string-valued protein ID column (if necessary).
     """
     fs = get_filesystem(str(location))
 
+    if format == "tsv":
+        format = "csv"
+        kwargs = dict(
+            kwargs,
+            separator="\t",
+        )
+
     reader = getattr(_pl, f"scan_{format}")
 
     df: _pl.LazyFrame
     with fs.open(location, "r") as f:
-        df = reader(f)
+        df = reader(f, **kwargs)
 
     schema = df.collect_schema()
 
-    assert peptide_column in schema, "Did not find peptide_column"
-    assert protein_column in schema, "Did not find protein_column"
+    assert (
+        peptide_column in schema
+    ), f"Did not find peptide_column ({peptide_column}) in ({list(schema.keys())})"
+    assert (
+        protein_column in schema
+    ), f"Did not find protein_column ({protein_column}) in ({list(schema.keys())})"
 
     if schema[protein_column] == _pl.List:
         # OK
