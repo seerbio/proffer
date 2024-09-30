@@ -12,7 +12,25 @@ pip install proffer
 
 ## Basic Usage  
 
-**TODO**: describe usage
+After installation, you can run the `proffer` CLI tool:
+
+```shell
+proffer data/percolator.txt --format tsv
+```
+
+By default output is written in JSON format to stdout.
+Alternatively, the `-o` flag can be used to write results to Parquet:
+
+```shell
+proffer data/percolator.txt --output proffer-results.parquet
+```
+
+It is possible to configure the column names used, as well as the approach used to pick protein groups.
+To learn more about the available options you can run:
+
+```shell
+proffer --help
+```
 
 ## Python usage
 

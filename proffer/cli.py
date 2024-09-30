@@ -126,7 +126,7 @@ def main(
             peptide_column,
             proteins_column,
             protein_delim,
-            float(qvalue_threshold),
+            float(qvalue_threshold) if qvalue_threshold is not None else None,
             qvalue_column,
         ),
         peptide_column=peptide_column,
