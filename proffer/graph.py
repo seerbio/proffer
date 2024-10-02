@@ -93,7 +93,14 @@ def build_sparse_graph(
     else:
         _tbl = peptides_table
 
-    _tbl = _tbl.select(peptide_column, protein_column)
+    _tbl = _tbl.select(
+        peptide_column,
+        (
+            protein_column
+            if isinstance(protein_column, _pl.Expr)
+            else _pl.col(protein_column)
+        ).list.unique(),  # Ensure we don't get duplicated values
+    )
     _schema = _tbl.collect_schema()
     _logger.debug("Resolved schema for peptides table: %s", _schema)
 
@@ -126,6 +133,7 @@ def build_sparse_graph(
         indices[i:j] = _np.fromiter(
             map(prot_idxs.__getitem__, prots), count=j - i, dtype=_np.int64
         )
+        indices[i:j].sort()
 
     n = _np.max(indices) + 1
     assert n == len(all_prots)  # sanity check
