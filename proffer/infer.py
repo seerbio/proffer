@@ -330,6 +330,8 @@ def infer_sparse_graph(
     """
     n_peps, n_prots = mat.shape
 
+    _logger.debug("Starting inference with graph:\n%s", mat)
+
     if weights is None:
         weights = np.ones(n_peps)
     else:
@@ -348,6 +350,9 @@ def infer_sparse_graph(
     assert pep_totals.shape == (
         n_peps,
     ), f"Unexpected shape for peptide total protein counts: {pep_totals.shape}"
+    assert np.all(
+        pep_totals <= n_prots
+    ), f"Computed invalid protein counts for some peptides!"
 
     _logger.debug("Starting inference with graph:\n%s", mat)
 

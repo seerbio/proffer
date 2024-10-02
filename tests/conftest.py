@@ -21,7 +21,7 @@ def sparray_fmt(request):
         "real_precursors_tiny_eager",
         "real_precursors_small",
         "real_precursors_small_eager",
-        "connected_component",
+        "connected_component1",
         "connected_component2",
         "two_components",
         "fully_connected",
@@ -67,7 +67,7 @@ def real_precursors_small_eager(real_precursors_small) -> pl.DataFrame:
 
 @pytest.fixture(
     params=[
-        "connected_component",
+        "connected_component1",
         "connected_component2",
         "fully_connected",
     ]
@@ -80,7 +80,7 @@ def connected_component(request):
 
 
 @pytest.fixture
-def connected_component() -> pl.DataFrame:
+def connected_component1() -> pl.DataFrame:
     """
     A simple single-component graph.
     """
@@ -98,7 +98,7 @@ def connected_component() -> pl.DataFrame:
 @pytest.fixture
 def connected_component2() -> pl.DataFrame:
     """
-    A simple single-component graph. Guaranteed to share no nodes with `connected_component`.
+    A simple single-component graph. Guaranteed to share no nodes with `connected_component1`.
     """
     return pl.from_records(
         [
@@ -113,9 +113,9 @@ def connected_component2() -> pl.DataFrame:
 
 
 @pytest.fixture
-def fully_connected(connected_component) -> pl.DataFrame:
+def fully_connected() -> pl.DataFrame:
     """
-    A simple fully-connected graph. Guaranteed to share no nodes with `connected_component` or `connected_component2`.
+    A simple fully-connected graph. Guaranteed to share no nodes with `connected_component1` or `connected_component2`.
     """
     peps = [
         "FIZZBUZZ",
@@ -133,14 +133,14 @@ def fully_connected(connected_component) -> pl.DataFrame:
 
 
 @pytest.fixture
-def two_components(connected_component, connected_component2) -> pl.DataFrame:
+def two_components(connected_component1, connected_component2) -> pl.DataFrame:
     """
     A matrix with two components.
     """
     # We can concat because the two components share no nodes
     return pl.concat(
         [
-            connected_component,
+            connected_component1,
             connected_component2,
         ]
     )

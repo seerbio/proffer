@@ -114,8 +114,8 @@ def build_sparse_graph(
     # is equal to the number of proteins for that row's peptide.
     indptr = _np.zeros(len(peps_ordered) + 1, dtype=_np.uint32)
     indptr[1:] = [len(prots) for pep, prots in peps_ordered]
-    n_elems = _np.sum(indptr)
     _np.cumsum(indptr, out=indptr)
+    n_elems = indptr[-1]
 
     # Use the index pointers to store the weights (data) and column indices for each edge
     # Speedy alternative to np.concatenate([list(s) for s in S])
