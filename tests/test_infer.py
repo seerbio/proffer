@@ -304,6 +304,63 @@ def test_inference_proteotypicity(inference_method):
     assert_valid_grouping(inferred)
 
 
+def test_inference_proteotypicity_with_exclusion(inference_method):
+    """
+    Test a situation where a peptide is shared only with an excluded protein
+    """
+
+    # This is as above, but with a third protein "C" which is excluded
+    # from all groups, and thus shouldn't affect proteotypicity.
+    mat, peps, prots = build_sparse_graph(
+        pl.from_records(
+            list(
+                {
+                    "APEPTIDEK": list("AB"),
+                    "BPEPTIDEK": list("AC"),
+                    "VATVSLPR": list("A"),
+                    "FIZZBUZZ": list("B"),
+                }.items()
+            ),
+            orient="row",
+            schema={
+                "sequence": pl.String,
+                "proteins": pl.List(pl.String),
+            },
+        )
+    )
+
+    logger.info("Prots: %s", prots)
+    logger.info("Peps: %s", peps)
+
+    result, proteotypic = inference_method(mat, np.ones(len(peps)))
+    logger.info("%s %s", result, proteotypic)
+
+    # Convert to expected format
+    inferred = [
+        (set(map(prots.__getitem__, ks)), set(map(peps.__getitem__, vs)))
+        for ks, vs in result
+    ]
+
+    logger.info("Got inference result: %s", inferred)
+    logger.info("Proteotypicity: %s", list(zip(peps, proteotypic)))
+
+    exp = [
+        (set("A"), set(["APEPTIDEK", "BPEPTIDEK", "VATVSLPR"])),
+        (set("B"), set(["FIZZBUZZ"])),
+    ]
+    assert (
+        sorted(inferred, key=lambda grp: min(grp[0])) == exp
+    ), f"Did not get expected grouping result!"
+
+    exp = {"BPEPTIDEK", "VATVSLPR", "FIZZBUZZ"}
+    exp = np.array(list(map(exp.__contains__, peps)))
+    np.testing.assert_array_equal(
+        proteotypic, exp, f"Wrong proteotypicity! Expected: {exp}"
+    )
+
+    assert_valid_grouping(inferred)
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [
