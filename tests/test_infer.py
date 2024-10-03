@@ -2,7 +2,6 @@ from functools import reduce
 from itertools import chain
 import logging
 
-import numpy
 import numpy as np
 import polars as pl
 import pytest
@@ -138,8 +137,9 @@ def test_infer_sparse_graph_fully_connected(inference_method, fully_connected):
     assert_valid_grouping(grps, n_peps=len(peps))
 
 
+@pytest.mark.parametrize("union_form", ["csc", "csr"])
 def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
-    inference_method, connected_component1, connected_component2
+    inference_method, connected_component1, connected_component2, union_form
 ):
     """
     Test that separate inference on components matches the result of combined inference.
@@ -173,6 +173,7 @@ def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
     logger.info("Got union: %s", union)
 
     diag = block_diag(mats)
+    diag = to_canonical(diag, union_form)
     res = inference_method(diag)
 
     logger.info("Got combined inference: %s", res)
@@ -260,6 +261,63 @@ def test_inference_proteotypicity(inference_method):
                 {
                     "APEPTIDEK": list("AB"),
                     "BPEPTIDEK": list("A"),
+                    "VATVSLPR": list("A"),
+                    "FIZZBUZZ": list("B"),
+                }.items()
+            ),
+            orient="row",
+            schema={
+                "sequence": pl.String,
+                "proteins": pl.List(pl.String),
+            },
+        )
+    )
+
+    logger.info("Prots: %s", prots)
+    logger.info("Peps: %s", peps)
+
+    result, proteotypic = inference_method(mat, np.ones(len(peps)))
+    logger.info("%s %s", result, proteotypic)
+
+    # Convert to expected format
+    inferred = [
+        (set(map(prots.__getitem__, ks)), set(map(peps.__getitem__, vs)))
+        for ks, vs in result
+    ]
+
+    logger.info("Got inference result: %s", inferred)
+    logger.info("Proteotypicity: %s", list(zip(peps, proteotypic)))
+
+    exp = [
+        (set("A"), set(["APEPTIDEK", "BPEPTIDEK", "VATVSLPR"])),
+        (set("B"), set(["FIZZBUZZ"])),
+    ]
+    assert (
+        sorted(inferred, key=lambda grp: min(grp[0])) == exp
+    ), f"Did not get expected grouping result!"
+
+    exp = {"BPEPTIDEK", "VATVSLPR", "FIZZBUZZ"}
+    exp = np.array(list(map(exp.__contains__, peps)))
+    np.testing.assert_array_equal(
+        proteotypic, exp, f"Wrong proteotypicity! Expected: {exp}"
+    )
+
+    assert_valid_grouping(inferred)
+
+
+def test_inference_proteotypicity_with_exclusion(inference_method):
+    """
+    Test a situation where a peptide is shared only with an excluded protein
+    """
+
+    # This is as above, but with a third protein "C" which is excluded
+    # from all groups, and thus shouldn't affect proteotypicity.
+    mat, peps, prots = build_sparse_graph(
+        pl.from_records(
+            list(
+                {
+                    "APEPTIDEK": list("AB"),
+                    "BPEPTIDEK": list("AC"),
                     "VATVSLPR": list("A"),
                     "FIZZBUZZ": list("B"),
                 }.items()
@@ -623,6 +681,34 @@ def test_benchmark_infer_sparse_graph_real(
     mat = to_canonical(mat, sparray_fmt)
 
     result = benchmark(inference_method, mat)
+
+
+def test_benchmark_compute_proteotypicity_mock(
+    benchmark, benchmark_mock_peptides
+):
+    """
+    Benchmark only the proteotypicity calculation.
+    """
+
+    mat, _, _ = build_sparse_graph(benchmark_mock_peptides)
+
+    assignment, _ = infer_sparse_conncomp(mat)
+
+    result = benchmark(compute_proteotypicity, mat, assignment)
+
+
+def test_benchmark_compute_proteotypicity_real(
+    benchmark, benchmark_real_precursors
+):
+    """
+    Benchmark only the proteotypicity calculation.
+    """
+
+    mat, _, _ = build_sparse_graph(benchmark_real_precursors)
+
+    assignment, _ = infer_sparse_conncomp(mat)
+
+    result = benchmark(compute_proteotypicity, mat, assignment)
 
 
 @pytest.mark.parametrize(
