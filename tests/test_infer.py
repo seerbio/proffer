@@ -305,6 +305,29 @@ def test_inference_proteotypicity(inference_method):
 
 
 @pytest.mark.parametrize(
+    "parallel_kwargs",
+    [
+        dict(n_jobs=1),
+        dict(backend="threading"),
+        dict(verbose=10),
+    ],
+)
+def test_infer_conncomp_parallel_kwargs(dataset, parallel_kwargs):
+    """
+    Test various `parallel_kwargs` arguments.
+    Note that this isn't exposed in the main `infer` function,
+    but is useful for e.g. debugging.
+    """
+    mat, peps, prots = build_sparse_graph(dataset)
+
+    grps, proteotypic = infer_sparse_conncomp(
+        mat, parallel_kwargs=parallel_kwargs
+    )
+
+    assert_valid_grouping(grps, n_peps=len(peps))
+
+
+@pytest.mark.parametrize(
     "kwargs",
     [
         dict(),

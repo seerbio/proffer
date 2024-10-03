@@ -281,7 +281,7 @@ def infer_sparse_conncomp(
         **dict(
             # defaults
             n_jobs=-1,  # Use number of cores
-            backend="loky",  # Will use processes to avoid Python GIL
+            prefer="processes",  # Prefer avoiding GIL overhead, but allow overriding via context manager
             # overrides from user
             **parallel_kwargs or {},
         ),
