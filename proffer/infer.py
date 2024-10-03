@@ -277,15 +277,27 @@ def infer_sparse_conncomp(
     result = []
     proteotypicity = np.zeros(n_peps, dtype=bool)
 
-    par = Parallel(
-        **dict(
-            # defaults
+    _par_kwargs = dict(
+        # defaults
+        dict(
             n_jobs=-1,  # Use number of cores
             prefer="processes",  # Prefer avoiding GIL overhead, but allow overriding via context manager
-            # overrides from user
-            **parallel_kwargs or {},
         ),
+        # required value
         return_as="generator_unordered",
+        # overrides from user
+        **(parallel_kwargs or {}),
+    )
+
+    _logger.debug(
+        "User provided parameters for joblib.Parallel: %s", parallel_kwargs
+    )
+    _logger.debug(
+        "Will use following parameters for joblib.Parallel: %s", _par_kwargs
+    )
+
+    par = Parallel(
+        **_par_kwargs,
     )
     par_res_iter = par(
         map(delayed(infer_component), _iter_connected_components(matrix))
