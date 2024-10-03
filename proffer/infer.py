@@ -345,19 +345,7 @@ def infer_sparse_graph(
 
     _logger.debug("Weights are:  %s", weights)
 
-    pep_totals = mat.sum(axis=1)
-    _logger.debug("Peptides have total protein counts: %s", pep_totals)
-    assert pep_totals.shape == (
-        n_peps,
-    ), f"Unexpected shape for peptide total protein counts: {pep_totals.shape}"
-    assert np.all(
-        pep_totals <= n_prots
-    ), f"Computed invalid protein counts for some peptides!"
-
-    _logger.debug("Starting inference with graph:\n%s", mat)
-
     assignment = []
-    proteotypic = np.ones(n_peps, dtype=bool)
     pep_cover = np.zeros(n_peps, dtype=bool)
     while not np.all(pep_cover):
         # Compute which peptides are still uncovered
@@ -419,33 +407,102 @@ def infer_sparse_graph(
         # Record assignment of peptides
         assignment.append((subsumed_prots, peps))
 
-        # Compute peptides that are shared outside this group
-
-        # For each peptide, count the number of connections to this group
-        pep_shared_counts = subsumed @ mat[peps, :].T
-        _logger.debug("Peptides have shared counts: %s", pep_shared_counts)
-        assert pep_shared_counts.shape == (
-            len(peps),
-        ), f"Unexpected shape for peptide shared counts: {pep_shared_counts.shape}"
-
-        pep_shared_mask = (pep_shared_counts < pep_totals[peps]) * (
-            pep_shared_counts > 0
-        )
-        _logger.debug("Peptides sharing mask: %s", pep_shared_mask)
-        assert pep_shared_mask.shape == (
-            len(peps),
-        ), f"Unexpected shape for peptide sharing mask: {pep_shared_mask.shape}"
-
-        # Update proteotypicity
-        shared_peps = peps[pep_shared_mask.nonzero()[1]]
-        _logger.debug("Will mark peptides as non-proteotypic: %s", shared_peps)
-
-        proteotypic[shared_peps] = False
-
         # Update coverage
         pep_cover[peps] = True
-        _logger.debug("New coverage: %s", pep_cover)
+        _logger.debug("New peptide coverage: %s", pep_cover)
 
     _logger.debug("Got assignment:\n%s", assignment)
 
+    proteotypic = compute_proteotypicity(mat, assignment)
+
     return assignment, proteotypic
+
+
+def compute_proteotypicity(
+    mat: _Union[_csr_array, _csc_array],
+    assignment,
+):
+    """
+    Compute proteotypicity for the given graph and grouping.
+    It is assumed that all peptides are assigned.
+
+    Parameters
+    ----------
+    mat: sparse-matrix encoded graph
+    assignment: list of (protein_idxs, peptide_idxs)
+    """
+    _logger = _logging.getLogger(compute_proteotypicity.__name__)
+
+    n_peps, n_prots = mat.shape
+    n_grps = len(assignment)
+
+    _logger.debug(
+        "Computing proteotypicity for %d peptides in %d groups (%d proteins)",
+        n_peps,
+        n_grps,
+        n_prots,
+    )
+
+    # The concept behind this calculation is simple:
+    # 1. Construct a representation of the grouping as a matrix
+    # 2. Multiply this by our graph to build a matrix-encoded peptide-to-group graph
+    # 3. Efficiently reduce the peptide-to-group graph to a proteotypicity mask
+
+    # 1. Build the grouping as a matrix, with each group as a column and each protein as a row.
+    # We can do this efficiently using the CSC format, as we already have arrays of protein indices for each group.
+
+    # Build pointers for each group
+    grp_indptr = np.zeros(n_grps + 1, dtype=np.uint32)
+    grp_indptr[1:] = [len(ps) for ps, _ in assignment]
+    grp_indptr.cumsum(out=grp_indptr)
+
+    grp_n_edges = grp_indptr[-1]
+
+    # Copy protein indices into the compressed array
+    grp_indices = np.zeros(grp_n_edges, dtype=int)
+    for (ps, _), i, j in zip(
+        assignment, grp_indptr[:-1], grp_indptr[1:], strict=True
+    ):
+        grp_indices[i:j] = ps
+        grp_indices[i:j].sort()
+
+    # All edges have the same value
+    grp_dat = np.ones(grp_n_edges, dtype=bool)
+
+    grp_mat = _csc_array(
+        (grp_dat, grp_indices, grp_indptr), shape=(n_prots, n_grps)
+    )
+
+    assert grp_mat.shape == (
+        n_prots,
+        n_grps,
+    ), f"Unexpected shape for protein-to-group graph: {grp_mat.shape}"
+
+    # 2. Multiply the peptide-to-protein graph by the group graph.
+    # This will give a matrix with a row per peptide and a column per group.
+    pep_to_grp = mat @ grp_mat
+
+    assert pep_to_grp.shape == (
+        n_peps,
+        n_grps,
+    ), f"Peptide-to-group graph had unexpected shape {pep_to_grp.shape} (expected {(n_peps, n_grps)})"
+
+    # 3a. Sum the peptide-to-group matrix to get a group count per peptide.
+    pep_grp_counts = pep_to_grp.sum(axis=1)
+    _logger.debug("Peptides have group counts: %s", pep_grp_counts)
+
+    assert pep_grp_counts.shape == (
+        n_peps,
+    ), f"Unexpected shape for peptide group counts: {pep_grp_counts.shape}"
+
+    # Check that all peptides were assigned
+    assert np.all(
+        pep_grp_counts > 0
+    ), "Not all peptides were assigned to at lest one group!"
+
+    # 3b. Compute proteotypicity
+    proteotypic = pep_grp_counts == 1
+
+    _logger.debug("Got proteotypicity: %s", proteotypic)
+
+    return proteotypic

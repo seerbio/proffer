@@ -2,7 +2,6 @@ from functools import reduce
 from itertools import chain
 import logging
 
-import numpy
 import numpy as np
 import polars as pl
 import pytest
@@ -138,8 +137,9 @@ def test_infer_sparse_graph_fully_connected(inference_method, fully_connected):
     assert_valid_grouping(grps, n_peps=len(peps))
 
 
+@pytest.mark.parametrize("union_form", ["csc", "csr"])
 def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
-    inference_method, connected_component1, connected_component2
+    inference_method, connected_component1, connected_component2, union_form
 ):
     """
     Test that separate inference on components matches the result of combined inference.
@@ -173,6 +173,7 @@ def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
     logger.info("Got union: %s", union)
 
     diag = block_diag(mats)
+    diag = to_canonical(diag, union_form)
     res = inference_method(diag)
 
     logger.info("Got combined inference: %s", res)
