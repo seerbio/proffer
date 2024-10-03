@@ -139,7 +139,7 @@ def test_infer_sparse_graph_fully_connected(inference_method, fully_connected):
 
 
 def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
-    inference_method, connected_component, connected_component2
+    inference_method, connected_component1, connected_component2
 ):
     """
     Test that separate inference on components matches the result of combined inference.
@@ -147,7 +147,7 @@ def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
     mats = list(
         map(
             lambda ds: build_sparse_graph(ds)[0],
-            [connected_component, connected_component2],
+            [connected_component1, connected_component2],
         )
     )
     ress = list(map(inference_method, mats))

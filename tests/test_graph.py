@@ -4,6 +4,8 @@ import polars as pl
 import pytest
 from typing import Union
 
+from scipy.sparse import csc_array, csr_array, sparray
+
 from proffer.graph import *
 
 logger = logging.getLogger(__name__)
@@ -84,6 +86,11 @@ def test_build_sparse_graph(dataset, kwargs):
         dataset.select(pl.col("proteins").explode()).unique().to_series()
     )
 
+    # Check that the returned matrix is canonical
+    assert (
+        mat.has_canonical_format
+    ), "build_sparse_graph returned non-canonical matrix!"
+
     # Check every edge
     edges = set(
         dataset.explode("proteins")
@@ -110,11 +117,25 @@ def test_build_sparse_graph(dataset, kwargs):
             assert (peps[i], prots[mat.indices[k]]) in edges
 
 
-def assert_connected_component_invariants(n, pep_labels, prot_labels, mat):
+def assert_connected_component_invariants(
+    n, pep_labels, prot_labels, mat: sparray
+):
     assert (
         len(pep_labels),
         len(prot_labels),
     ) == mat.shape, f"Unexpected label array sizes! Should be {mat.shape}! Was {(len(pep_labels), len(prot_labels))}"
+
+    # Check that we don't have duplicated or zero entries in the component matrix
+    assert mat.format in {"csr", "csc"}, "Unexpected format for submatrix!"
+
+    # Update type hint
+    mat: Union[csc_array, csr_array]
+
+    assert (
+        mat.data.dtype == bool
+    ), f"Submatrix has unexpected data type {mat.data.dtype}"
+
+    assert mat.has_canonical_format, "Submatrix is not in canonical format!"
 
     assert set(pep_labels) == set(
         range(0, n)
@@ -162,21 +183,39 @@ def dfs_inplace(mat, c_peps, c_prots, pep):
         dfs_inplace(mat, c_peps, c_prots, nxt)
 
 
-def test_get_connected_components(dataset):
+@pytest.fixture(params=["csc", "csr", None])
+def iter_form(request):
+    return request.param
+
+
+def test_get_connected_components(dataset, iter_form):
     """
     Test that `get_connected_components` behaves as expected with a variety of datasets.
     """
     mat, *_ = build_sparse_graph(dataset)
+    assert (
+        mat.has_canonical_format
+    ), "build_sparse_graph returned non-canonical matrix!"
+
+    if iter_form is not None:
+        mat = to_canonical(mat, form=iter_form)
+
     n, pep_labels, prot_labels = get_connected_components(mat)
 
     assert_connected_component_invariants(n, pep_labels, prot_labels, mat)
 
 
-def test_get_connected_components_single_comp(connected_component):
+def test_get_connected_components_single_comp(connected_component, iter_form):
     """
     Test that `get_connected_components` behaves as expected with a single-component graph.
     """
     mat, *_ = build_sparse_graph(connected_component)
+    assert (
+        mat.has_canonical_format
+    ), "build_sparse_graph returned non-canonical matrix!"
+
+    if iter_form is not None:
+        mat = to_canonical(mat, form=iter_form)
 
     n, pep_labels, prot_labels = get_connected_components(mat)
 
@@ -188,11 +227,17 @@ def test_get_connected_components_single_comp(connected_component):
     assert_connected_component_invariants(n, pep_labels, prot_labels, mat)
 
 
-def test_get_connected_components_2comp(two_components):
+def test_get_connected_components_2comp(two_components, iter_form):
     """
     Test that `get_connected_components` behaves as expected with a single-component graph.
     """
     mat, *_ = build_sparse_graph(two_components)
+    assert (
+        mat.has_canonical_format
+    ), "build_sparse_graph returned non-canonical matrix!"
+
+    if iter_form is not None:
+        mat = to_canonical(mat, form=iter_form)
 
     n, pep_labels, prot_labels = get_connected_components(mat)
 
@@ -201,11 +246,17 @@ def test_get_connected_components_2comp(two_components):
     assert_connected_component_invariants(n, pep_labels, prot_labels, mat)
 
 
-def test_iter_connected_components(dataset):
+def test_iter_connected_components(dataset, iter_form):
     """
     Test that `iter_connected_components` behaves as expected with a variety of datasets.
     """
     mat, *_ = build_sparse_graph(dataset)
+    assert (
+        mat.has_canonical_format
+    ), "build_sparse_graph returned non-canonical matrix!"
+
+    if iter_form is not None:
+        mat = to_canonical(mat, form=iter_form)
 
     seen_peps = set()
     seen_prots = set()
