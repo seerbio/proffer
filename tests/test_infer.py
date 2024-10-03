@@ -660,6 +660,34 @@ def test_benchmark_infer_sparse_graph_real(
     result = benchmark(inference_method, mat)
 
 
+def test_benchmark_compute_proteotypicity_mock(
+    benchmark, benchmark_mock_peptides
+):
+    """
+    Benchmark only the proteotypicity calculation.
+    """
+
+    mat, _, _ = build_sparse_graph(benchmark_mock_peptides)
+
+    assignment, _ = infer_sparse_conncomp(mat)
+
+    result = benchmark(compute_proteotypicity, mat, assignment)
+
+
+def test_benchmark_compute_proteotypicity_real(
+    benchmark, benchmark_real_precursors
+):
+    """
+    Benchmark only the proteotypicity calculation.
+    """
+
+    mat, _, _ = build_sparse_graph(benchmark_real_precursors)
+
+    assignment, _ = infer_sparse_conncomp(mat)
+
+    result = benchmark(compute_proteotypicity, mat, assignment)
+
+
 @pytest.mark.parametrize(
     "heuristic",
     [
