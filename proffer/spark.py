@@ -25,7 +25,19 @@ def infer_spark(
 ) -> _pl.DataFrame:
     """
     Perform protein inference on the given `wheely-mammoth` dataset, optionally filtering
-    for q-value
+    for q-value. Keyword arguments are passed to `proffer.infer`.
+
+    Parameters
+    ----------
+    dataset: PsmDataset
+        A `wheely-mammoth` dataset.
+    qvalue_threshold: float
+        Threshold that will be applied to peptides prior to inference. If unspecified None, all peptides are included.
+
+    Returns
+    -------
+    polars.DataFrame
+        For more information, see `proffer.infer`.
     """
     tbl = scry_to_peptides(
         dataset,
@@ -91,32 +103,31 @@ def scry_to_peptides(
     # captured to pass to `infer()`
     cols = [
         # Sort first by weight (if given), as it will be preferred for grouping
-        *((c, False) for c in [weight_column] if c is not None)
-        * (
+        *((c, False) for c in [weight_column] if c is not None),
+        *(
             (c, True)
             for a in ["qvalue_column", "errprob_column"]
             if (c := getattr(ds, a, None)) is not None
         ),
     ]
 
-    return (
-        _data.select(
-            ds.peptides,
-            ds.proteins,
-            *cols,
-        )
-        .filter(ds.proteins.isNotNull() & (_fns.size(ds.proteins) > 0))
-        .sort(
+    _data = _data.select(
+        ds.peptides,
+        ds.proteins,
+        *(c for c, _ in cols),
+    ).filter(ds.proteins.isNotNull() & (_fns.size(ds.proteins) > 0))
+
+    if cols:
+        _data = _data.sort(
             *(
                 _fns.col(c).asc() if asc else _fns.col(c).desc()
                 for c, asc in cols
             )
         )
-        .groupBy(
-            ds.peptides,
-        )
-        .agg(
-            _fns.first(ds.protein_column).alias(ds.protein_column),
-            *(_fns.first(c).alias(c) for c, _ in cols),
-        )
+
+    return _data.groupBy(
+        ds.peptides,
+    ).agg(
+        _fns.first(ds.protein_column).alias(ds.protein_column),
+        *(_fns.first(c).alias(c) for c, _ in cols),
     )
