@@ -36,13 +36,17 @@ def edges_to_peptides(
 
     Parameters
     ----------
-    edges_table: A table with a single row per edge.
-    peptide_column: a column name or `Expr` whose value is the unique identifier of the peptide
-    protein_column: a column name or `Expr` whose value is the unique identifier of the protein
+    edges_table:
+            A table with a single row per edge.
+    peptide_column:
+            a column name or `Expr` whose value is the unique identifier of the peptide
+    protein_column:
+            a column name or `Expr` whose value is the unique identifier of the protein
 
     Returns
     -------
-    `polars.LazyFrame`
+    polars.LazyFrame
+        Table with a single row per peptide, with proteins in a list-valued column.
     """
     if isinstance(edges_table, _pl.DataFrame):
         _tbl = edges_table.lazy()
@@ -78,15 +82,21 @@ def build_sparse_graph(
 
     Parameters
     ----------
-    peptides_table: A table with a single row per peptide
-    peptide_column: a column name or `Expr` whose value is a unique identifier for each peptide
-    protein_column: a column name or `Expr` whose value is the set of protein identifiers associated with each peptide
+    peptides_table:
+        A table with a single row per peptide
+    peptide_column:
+        a column name or `Expr` whose value is a unique identifier for each peptide
+    protein_column:
+        a column name or `Expr` whose value is the set of protein identifiers associated with each peptide
 
     Returns
     -------
-    csr_array: the sparse matrix encoding of the peptide-protein graph
-    peptides: a list of peptide objects with the same indices as rows of the matrix
-    proteins: a list of protein objects with the same indices as columns of the matrix
+    csr_array:
+        the sparse matrix encoding of the peptide-protein graph
+    peptides:
+        a list of peptide objects with the same indices as rows of the matrix
+    proteins:
+        a list of protein objects with the same indices as columns of the matrix
     """
     if isinstance(peptides_table, _pl.DataFrame):
         _tbl = peptides_table.lazy()
