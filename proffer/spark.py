@@ -95,7 +95,7 @@ def scry_to_peptides(
         )
     else:
         assert protein_data_type == _spark_types.ArrayType(
-            _spark_types.StringType()
+            _spark_types.StringType(), False
         ), "Dataset does not have list-valued protein ID column!"
 
     # List of (column name, ascending) pairs giving score/weight columns

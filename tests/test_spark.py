@@ -38,8 +38,8 @@ def spark_session(request):
     return spark
 
 
-@pytest.fixture
-def spark_dataset(spark_session, dataset):
+@pytest.fixture(params=[True, False])
+def spark_dataset(request, spark_session, dataset):
     if isinstance(dataset, pl.LazyFrame):
         pytest.skip("Skipping lazy test dataset")
 
@@ -50,7 +50,7 @@ def spark_dataset(spark_session, dataset):
     )
 
     if any(c in dataset.columns for c in ["qvalue", "errprob"]):
-        return ConfidenceDataset(
+        result = ConfidenceDataset(
             df.withColumns(
                 {
                     "target": fns.lit(True),
@@ -72,7 +72,7 @@ def spark_dataset(spark_session, dataset):
             },
         )
     else:
-        return PsmDataset(
+        result = PsmDataset(
             df.withColumns(
                 {
                     "target": fns.lit(True),
@@ -85,6 +85,17 @@ def spark_dataset(spark_session, dataset):
             protein_column="proteins",
             protein_delim=";",
         )
+
+    if request.param:
+        return result.with_data(
+            result.data.withColumn(
+                result.protein_column,
+                fns.split(result.proteins, result.protein_delim),
+            ),
+            protein_delim=None,
+        )
+    else:
+        return result
 
 
 @pytest.mark.parametrize("heuristic", ["len", "nsp", "errprob", "qvalue"])
