@@ -1,0 +1,133 @@
+"""
+`proffer.spark` -- utilities for using Proffer with Spark-based
+(e.g. `wheely-mammoth`/Scry) datasets.
+"""
+
+import logging
+
+# TODO: aliases
+import polars as _pl
+from pyspark.sql import functions as _fns
+from pyspark.sql import types as _spark_types
+
+from wheely.mammoth import (
+    PsmDataset,
+    ConfidenceDataset,
+)
+
+from . import infer as _infer
+
+_logger = logging.getLogger(__name__)
+
+
+def infer_spark(
+    dataset: PsmDataset, qvalue_threshold=None, **kwargs
+) -> _pl.DataFrame:
+    """
+    Perform protein inference on the given `wheely-mammoth` dataset, optionally filtering
+    for q-value. Keyword arguments are passed to `proffer.infer`.
+
+    Parameters
+    ----------
+    dataset: PsmDataset
+        A `wheely-mammoth` dataset.
+    qvalue_threshold: float
+        Threshold that will be applied to peptides prior to inference. If unspecified None, all peptides are included.
+
+    Returns
+    -------
+    polars.DataFrame
+        For more information, see `proffer.infer`.
+    """
+    tbl = scry_to_peptides(
+        dataset,
+        qvalue_threshold=qvalue_threshold,
+        weight_column=kwargs.get("weight_column", None),
+    )
+
+    pldf = _pl.from_pandas(tbl.toPandas())
+
+    res = _infer(
+        pldf,
+        **dict(
+            dict(
+                peptide_column=dataset.peptide_column,
+                protein_column=dataset.protein_column,
+                **{
+                    a: c
+                    for a in ["qvalue_column", "errprob_column"]
+                    if (c := getattr(dataset, a, None)) is not None
+                },
+            ),
+            **kwargs,
+        ),
+    )
+
+    return res
+
+
+def scry_to_peptides(
+    ds: PsmDataset, *_, qvalue_threshold=None, weight_column=None
+):
+    """
+    Given a `wheely-mammoth` dataset, collect peptides and proteins and return in a
+    Polars DataFrame suitable for inference. In most cases, this method should not
+    be called directly! Instead, most users should call `infer_spark`, which allows passing
+    appropriate kwargs to `proffer.infer`.
+    """
+    if qvalue_threshold is not None:
+        qval_col = getattr(ds, "qvalue_column", None)
+        assert (
+            qval_col is not None
+        ), "Can't filter by q-value: dataset has no qvalue_column"
+
+        _data = ds.data.filter(_fns.col(qval_col) <= qvalue_threshold)
+    else:
+        _data = ds.data
+
+    protein_data_type = ds.data.schema[ds.protein_column].dataType
+    if protein_data_type == _spark_types.StringType():
+        assert (
+            ds.protein_delim is not None
+        ), "Dataset has no protein_delim, but protein ID column is string-valued!"
+        _data = _data.withColumn(
+            ds.protein_column, _fns.split(ds.protein_column, ds.protein_delim)
+        )
+    else:
+        assert protein_data_type == _spark_types.ArrayType(
+            _spark_types.StringType(), False
+        ), "Dataset does not have list-valued protein ID column!"
+
+    # List of (column name, ascending) pairs giving score/weight columns
+    # These will be used for sorting to get one row per peptide, and
+    # captured to pass to `infer()`
+    cols = [
+        # Sort first by weight (if given), as it will be preferred for grouping
+        *((c, False) for c in [weight_column] if c is not None),
+        *(
+            (c, True)
+            for a in ["qvalue_column", "errprob_column"]
+            if (c := getattr(ds, a, None)) is not None
+        ),
+    ]
+
+    _data = _data.select(
+        ds.peptides,
+        ds.proteins,
+        *(c for c, _ in cols),
+    ).filter(ds.proteins.isNotNull() & (_fns.size(ds.proteins) > 0))
+
+    if cols:
+        _data = _data.sort(
+            *(
+                _fns.col(c).asc() if asc else _fns.col(c).desc()
+                for c, asc in cols
+            )
+        )
+
+    return _data.groupBy(
+        ds.peptides,
+    ).agg(
+        _fns.first(ds.protein_column).alias(ds.protein_column),
+        *(_fns.first(c).alias(c) for c, _ in cols),
+    )

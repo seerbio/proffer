@@ -18,7 +18,7 @@ After installation, you can run the `proffer` CLI tool:
 proffer data/percolator.txt --format tsv
 ```
 
-You can also load results directly from any URI supported by [`fsspec`](https://filesystem-spec.readthedocs.io/en/latest/)
+You can also load results directly from any URI supported by [`fsspec`](https://filesystem-spec.readthedocs.io/en/latest/):
 
 ```shell
 # HTTP(S)
@@ -68,4 +68,16 @@ help(proffer.infer)
 
 ## Usage with Scry
 
-_Coming soon_
+Utilities for working with Spark-based datasets can be found in `proffer.spark`.
+These use interfaces from [`wheely-mammoth`](https://github.com/seerbio/wheely-mammoth)
+(compatible with [Scry]()) to efficiently read peptide and protein information and compute inference.
+
+For typical use cases, it will be easiest to employ a pre-built Scry workflow that uses Proffer for
+inference, rather than call these utilities directly.
+
+By default, installing Proffer will not install Spark dependencies; to use Proffer in an environment
+where these are not already installed, run:
+
+```shell
+pip install 'proffer[spark]'
+```
