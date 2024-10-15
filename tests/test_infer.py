@@ -2,10 +2,9 @@ from functools import reduce
 from itertools import chain
 import logging
 
-import numpy as np
 import polars as pl
 import pytest
-from scipy.sparse import block_diag
+from scipy.sparse import block_diag, csr_array
 
 from proffer.graph import edges_to_peptides, build_sparse_graph, to_canonical
 from proffer.infer import *
@@ -213,6 +212,50 @@ def test_inference_subsumes_samesets(inference_method):
 
     assert 1 == len(res), "Wrong number of groups!"
     assert "B" in {prots[j] for j in res[0][0]}, "Protein B was not subsumed"
+
+    assert_valid_grouping(res)
+
+
+def test_subsume_logic(inference_method):
+    """
+    Test a real-world case in which it's possible for subsuming logic to incorrect
+    place a protein in multiple groups. Note that this case requires that ties be
+    handled in a specific way to show the problematic behavior.
+    """
+    # We must force the _order_ of proteins to ensure we test the tie resolution we want
+    prots = ["O95433-2", "O95433"]
+
+    peps = ["VFTTQELVQAFTHAPATLEADR", "GIPAPEEER", "TLFLAVQVQNEEGK"]
+    mat = csr_array(
+        np.array(
+            [
+                [1, 1],  # VFTTQELVQAFTHAPATLEADR
+                [1, 1],  # GIPAPEEER
+                [0, 1],  # TLFLAVQVQNEEGK
+            ]
+        )
+    )
+
+    # With default weights and use_max_weight, all proteins will tie, so first will be taken
+    res, ptyp = inference_method(mat, use_max_weight=True)
+
+    logger.info("Got result: %s", res)
+    logger.info("Got proteotypicity: %s", ptyp)
+
+    assert len(res) == 2, "Wrong number of groups"
+
+    exp = [{"O95433"}, {"O95433-2"}]
+    actual = sorted(
+        list({prots[k] for k in ks} for ks, _ in res), key=lambda ps: min(ps)
+    )
+    assert actual == exp, f"Got unexpected groups: {actual}\nExpected: {exp}"
+
+    # Check proteotypicity
+    exp = {"TLFLAVQVQNEEGK"}
+    actual = {peps[i] for i in ptyp.nonzero()[0]}
+    assert (
+        actual == exp
+    ), f"Got unexpected proteotypicity: {actual}\nExpected: {exp}"
 
     assert_valid_grouping(res)
 

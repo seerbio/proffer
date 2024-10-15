@@ -433,6 +433,7 @@ def infer_sparse_graph(
         ), f"Unexpected shape for protein shared_counts: {shared_counts.shape}"
 
         # We'll subsume all proteins with the same uncovered peptides as opt_prot
+        # TODO: we must only subsume proteins which have _all_ of their (uncovered) peptides shared!
         subsumed = (shared_counts == len(peps)) * (shared_counts > 0)
         _logger.debug("Subsume mask: %s", subsumed)
         assert subsumed.shape == (
