@@ -25,7 +25,9 @@ def read_dataset(
     **kwargs,
 ):
     """
-    Read a dataset using Polars. Handles reading the file and parsing string-valued protein ID column (if necessary).
+    Read a dataset using Polars
+
+    Handles reading the file and parsing string-valued protein ID column (if necessary).
     """
     fs = get_filesystem(str(location))
 
@@ -82,10 +84,10 @@ def write_result(result, location=None):
 
     Parameters
     ----------
-    result: polars.DataFrame
+    result : polars.DataFrame
         The results of inference
-    location: PathLike
-        The location to write the results to. If unspecified or `None`, write to stdout.
+    location : PathLike
+        The location to write the results to. If unspecified or ``None``, write to stdout.
     """
     if location is None:
         result.write_json(_stdout)
@@ -101,10 +103,10 @@ def get_filesystem(uri: str, **kwargs) -> _fsspec.AbstractFileSystem:
     Parse the provided URI's scheme part and provide an appropriate file system
     implementation for interacting with such files.
 
-    IMPORTANT: this method will assume that inputs without a URI scheme refer
+    **Note:** this method will assume that inputs without a URI scheme refer
     to a local file.
 
-    **kwargs will be passed to fsspec.filesystem()
+    kwargs will be passed to :py:func:`fsspec.filesystem()`
     """
     try:
         # Try to parse the URI, assuming `file` scheme if none is specified
@@ -128,6 +130,6 @@ def get_uri_scheme(uri):
     Parse the provided URI's scheme part and return it.
 
     IMPORTANT: this method assumes that inputs without a URI scheme refer
-    to a local file and will return `file`.
+    to a local file and will return ``"file"``.
     """
     return _urlparse(uri, scheme="file", allow_fragments=False).scheme

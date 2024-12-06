@@ -8,6 +8,8 @@ import polars as pl
 from pyspark.sql import SparkSession, functions as fns
 import pytest
 
+from wheely.mammoth import *
+
 from proffer.spark import *
 
 from .test_infer import assert_valid_grouping_table

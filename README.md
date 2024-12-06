@@ -1,4 +1,4 @@
-<img alt="scry logo" src="./static/proffer-logo.png" height="128" align="left" style="margin: 8px">
+<img alt="scry logo" src="./docs/_static/proffer-logo.png" height="128" align="left" style="margin: 8px">
 
 **Proffer** is fast and flexible tool for *pro*tein in*fer*ence in bottom-up proteomics experiments.
 
@@ -70,7 +70,8 @@ help(proffer.infer)
 
 Utilities for working with Spark-based datasets can be found in `proffer.spark`.
 These use interfaces from [`wheely-mammoth`](https://github.com/seerbio/wheely-mammoth)
-(compatible with [Scry]()) to efficiently read peptide and protein information and compute inference.
+(compatible with [Scry](https://github.com/seerbio/scry)) to efficiently read peptide and protein
+information and compute inference.
 
 For typical use cases, it will be easiest to employ a pre-built Scry workflow that uses Proffer for
 inference, rather than call these utilities directly.

@@ -13,8 +13,14 @@ from .io import read_dataset, write_result
 
 _logger = logging.getLogger(__name__)
 
+__all__ = ["main"]
 
-@click.command()
+
+@click.command(
+    help="""
+    Perform protein inference on peptide identification results
+    """
+)
 @click.argument(
     "location",
 )
@@ -112,7 +118,13 @@ def main(
     quiet,
 ):
     """
-    Perform protein inference on peptide identification results.
+    Perform protein inference on peptide identification results
+
+    For details on available options, run:
+
+    .. code :: shell
+
+        proffer --help
     """
 
     set_log_level(verbose, quiet)
