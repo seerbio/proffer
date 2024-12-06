@@ -1,4 +1,4 @@
-<img alt="scry logo" src="./static/proffer-logo.png" height="128" align="left" style="margin: 8px">
+<img alt="scry logo" src="./docs/_static/proffer-logo.png" height="128" align="left" style="margin: 8px">
 
 **Proffer** is fast and flexible tool for *pro*tein in*fer*ence in bottom-up proteomics experiments.
 
