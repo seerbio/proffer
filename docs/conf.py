@@ -18,6 +18,7 @@ extensions = [
     "sphinx.ext.viewcode",
     "autoapi.extension",
     "sphinx.ext.todo",
+    "nbsphinx",
 ]
 
 templates_path = ["_templates"]
