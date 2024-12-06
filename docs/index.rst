@@ -21,3 +21,4 @@ Contents
     :maxdepth: 4
 
     quickstart
+    benchmark-viz
