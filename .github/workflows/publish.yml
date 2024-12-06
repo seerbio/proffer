@@ -39,7 +39,10 @@ jobs:
         with:
           python-version: '3.x'
       - name: Set up Sphinx + AutoAPI
-        run: pip install sphinx sphinx-autoapi nbsphinx
+        run: |
+          apt update
+          apt install -y pandoc
+          pip install sphinx sphinx-autoapi nbsphinx
       - name: Render documentation
         run: |
           make -C docs html
