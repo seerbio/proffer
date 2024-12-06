@@ -40,8 +40,8 @@ jobs:
           python-version: '3.x'
       - name: Set up Sphinx + AutoAPI
         run: |
-          apt update
-          apt install -y pandoc
+          sudo apt update
+          sudo apt install -y pandoc
           pip install sphinx sphinx-autoapi nbsphinx
       - name: Render documentation
         run: |
