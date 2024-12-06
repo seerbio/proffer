@@ -256,10 +256,12 @@ def to_canonical(
 
     This function converts a given SciPy sparse array into a canonical form respecting [has_canonical_format]().
     Here, a sparse array `A` is said to be in *canonical form* if all of the properties below hold (where relevent):
+
         1. Indices are sorted in non-descending order, where eligible.
         2. Zero entries are removed.
         3. Duplicate entries are merged (via summation).
         4. Padding between strides is pruned.
+
     If `A` is in canonical format to begin with, it is returned unmodified. Otherwise, `A` is modified in-place
     and its reference is returned, unless `copy=False`.
 
