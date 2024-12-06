@@ -1,12 +1,11 @@
 """
-`proffer.spark` -- utilities for using Proffer with Spark-based
-(e.g. `wheely-mammoth`/Scry) datasets.
+Utilities for using Proffer with Spark-based (e.g. ``wheely-mammoth``/Scry) datasets.
 """
 
 import logging
 
-# TODO: aliases
 import polars as _pl
+from pyspark.sql import DataFrame as _SparkFrame
 from pyspark.sql import functions as _fns
 from pyspark.sql import types as _spark_types
 
@@ -19,25 +18,29 @@ from . import infer as _infer
 
 _logger = logging.getLogger(__name__)
 
+__all__ = ["infer_spark"]
+
 
 def infer_spark(
     dataset: PsmDataset, qvalue_threshold=None, **kwargs
 ) -> _pl.DataFrame:
     """
-    Perform protein inference on the given `wheely-mammoth` dataset, optionally filtering
-    for q-value. Keyword arguments are passed to `proffer.infer`.
+    Perform protein inference on a ``wheely-mammoth`` dataset
 
     Parameters
     ----------
-    dataset: PsmDataset
+    dataset : PsmDataset
         A `wheely-mammoth` dataset.
-    qvalue_threshold: float
-        Threshold that will be applied to peptides prior to inference. If unspecified None, all peptides are included.
+    qvalue_threshold : float, optional
+        Threshold that will be applied to peptides prior to inference.
+        If unspecified or ``None``, all peptides are included.
+    kwargs :
+        Keyword arguments are passed to :py:func:`~proffer.infer.infer`.
 
     Returns
     -------
-    polars.DataFrame
-        For more information, see `proffer.infer`.
+    out : polars.DataFrame
+        For more information, see :py:func:`~proffer.infer.infer`.
     """
     tbl = scry_to_peptides(
         dataset,
@@ -68,12 +71,13 @@ def infer_spark(
 
 def scry_to_peptides(
     ds: PsmDataset, *_, qvalue_threshold=None, weight_column=None
-):
+) -> _SparkFrame:
     """
-    Given a `wheely-mammoth` dataset, collect peptides and proteins and return in a
-    Polars DataFrame suitable for inference. In most cases, this method should not
-    be called directly! Instead, most users should call `infer_spark`, which allows passing
-    appropriate kwargs to `proffer.infer`.
+    Reduce a ``wheely-mammoth`` dataset into a table of peptide and proteins
+
+    **In most cases, this method should not be called directly!**
+    Instead, most users should call :py:func:`infer_spark`, which allows passing
+    appropriate kwargs to :py:func:`~proffer.infer.infer`.
     """
     if qvalue_threshold is not None:
         qval_col = getattr(ds, "qvalue_column", None)

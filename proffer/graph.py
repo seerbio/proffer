@@ -1,5 +1,5 @@
 """
-`proffer.graph` -- utilities for building and manipulating sparse-matrix representations of peptide-protein graphs.
+Utilities for building and manipulating sparse-matrix representations of peptide-protein graphs
 """
 
 import logging as _logging
@@ -28,24 +28,26 @@ def edges_to_peptides(
     protein_column: _Union[str, _pl.Expr] = "proteins",
 ) -> _pl.LazyFrame:
     """
-    Convert a table with a row per peptide-protein edge into a table with a row per peptide,
-    suitable for use by `build_sparse_graph`. All columns of the provided frame will be preserved,
-    but only a single arbitrary value will be preserved for each peptide. In most cases, callers
-    should take care to ensure that the set of provided columns has only a single value for each
-    peptide!
+    Convert a table with a row per peptide-protein edge into a table with a row per peptide
+
+    The returned frame is suitable for use by :py:func:`build_sparse_graph`.
+
+    **Note:** All columns of the provided frame will be preserved, but only a single arbitrary value
+    will be preserved for each peptide. In most cases, callers should take care to ensure that the set
+    of provided columns has only a single value for each peptide!
 
     Parameters
     ----------
-    edges_table:
+    edges_table
             A table with a single row per edge.
-    peptide_column:
-            a column name or `Expr` whose value is the unique identifier of the peptide
-    protein_column:
-            a column name or `Expr` whose value is the unique identifier of the protein
+    peptide_column
+            a column name or ``Expr`` whose value is the unique identifier of the peptide
+    protein_column
+            a column name or ``Expr``  whose value is the unique identifier of the protein
 
     Returns
     -------
-    polars.LazyFrame
+    out : polars.LazyFrame
         Table with a single row per peptide, with proteins in a list-valued column.
     """
     if isinstance(edges_table, _pl.DataFrame):
@@ -74,28 +76,28 @@ def build_sparse_graph(
     """
     Construct a CSR-formatted sparse matrix from the given peptide-to-protein graph, represented as a table with
     a row per peptide and a list-valued column specifying protein identifiers.
-    Each row of the returned matrix represents a peptide and each column represents a protein, with `True` values
+    Each row of the returned matrix represents a peptide and each column represents a protein, with ``True`` values
     representing an edge. The returned lists of proteins and peptides specify the order of rows/columns.
 
-    Sparse matrix construction is adapted from [`geomcover`](https://github.com/peekxc/geomcover/blob/master/src/geomcover/io.py)
+    Sparse matrix construction is adapted from `geomcover <https://github.com/peekxc/geomcover/blob/master/src/geomcover/io.py>`_
     under Apache 2.0 license.
 
     Parameters
     ----------
-    peptides_table:
+    peptides_table
         A table with a single row per peptide
-    peptide_column:
-        a column name or `Expr` whose value is a unique identifier for each peptide
-    protein_column:
-        a column name or `Expr` whose value is the set of protein identifiers associated with each peptide
+    peptide_column
+        a column name or ``Expr`` whose value is a unique identifier for each peptide
+    protein_column
+        a column name or ``Expr`` whose value is the set of protein identifiers associated with each peptide
 
     Returns
     -------
-    csr_array:
+    csr_array
         the sparse matrix encoding of the peptide-protein graph
-    peptides:
+    peptides
         a list of peptide objects with the same indices as rows of the matrix
-    proteins:
+    proteins
         a list of protein objects with the same indices as columns of the matrix
     """
     if isinstance(peptides_table, _pl.DataFrame):
@@ -167,21 +169,21 @@ def get_connected_components(
     """
     Label connected components of a bipartite graph.
 
-    Adapted from [`scikit-network`](https://github.com/sknetwork-team/scikit-network/blob/master/sknetwork/utils/format.py)
+    Adapted from `scikit-network <https://github.com/sknetwork-team/scikit-network/blob/master/sknetwork/utils/format.py>`_
     under BSD License.
 
     Parameters
     ----------
-    input_matrix :
+    input_matrix
         Input matrix biadjacency matrix of the graph.
 
     Returns
     -------
-    n_comp :
+    n_comp
         The number of connected components.
-    row_labels :
+    row_labels
         Connected component of each row node.
-    col_labels :
+    col_labels
         Connected component of each column node.
     """
     if len(input_matrix.nonzero()) == 0:
@@ -252,9 +254,9 @@ def to_canonical(
     A: _sparray, form: str = "csc", copy: bool = False
 ) -> _sparray:
     """
-    Converts a sparse array into a supplied form, gauranteeing canonical format.
+    Converts a sparse array into a supplied form, guaranteeing canonical format.
 
-    This function converts a given SciPy sparse array into a canonical form respecting [has_canonical_format]().
+    This function converts a given SciPy sparse array into a canonical form respecting :py:func:`has_canonical_format`.
     Here, a sparse array `A` is said to be in *canonical form* if all of the properties below hold (where relevent):
 
         1. Indices are sorted in non-descending order, where eligible.
@@ -263,15 +265,18 @@ def to_canonical(
         4. Padding between strides is pruned.
 
     If `A` is in canonical format to begin with, it is returned unmodified. Otherwise, `A` is modified in-place
-    and its reference is returned, unless `copy=False`.
+    and its reference is returned, unless ``copy=False``.
 
-    Copied from [`geomcover`](https://github.com/peekxc/geomcover/blob/master/src/geomcover/io.py)
+    Copied from `geomcover <https://github.com/peekxc/geomcover/blob/master/src/geomcover/io.py>`_
     under Apache 2.0 license.
 
     Parameters:
-        A: sparse array.
-        form: target form to convert `A`, such as "csc", "csr", "coo", etc.
-        copy: whether to return a copy of array. By default, `A` is modified by reference.
+        A
+            sparse array
+        form
+            target form to convert `A`, such as "csc", "csr", "coo", etc.
+        copy
+            whether to return a copy of array. By default, `A` is modified by reference.
 
     Returns:
         sparse array in canonical form.
