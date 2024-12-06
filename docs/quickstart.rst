@@ -56,7 +56,7 @@ options you can run:
 Python usage
 ------------
 
-To use Proffer in your Python code, call ``proffer.infer`` with a Polars
+To use Proffer in your Python code, call :py:func:`proffer.infer` with a Polars
 DataFrame:
 
 .. code:: python
@@ -67,11 +67,11 @@ DataFrame:
 
 It is possible to configure the column names used, as well as the
 approach used to pick protein groups. To learn more about the available
-options you can run:
+options see :py:func:`proffer.infer` or run:
 
-.. code:: python
+.. code:: shell
 
-   help(proffer.infer)
+   python -c 'import proffer; help(proffer.infer)'
 
 Usage with Scry
 ---------------

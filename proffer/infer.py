@@ -44,39 +44,39 @@ def infer(
     use_max_weight: _Optional[bool] = None,
 ) -> _pl.DataFrame:
     """
-    Given a table of peptides, perform inference and return a Polars DataFrame of protein groups.
+    Perform inference on a table of peptides
 
     Parameters
     ----------
-    peptides_table:
-        A table with a single row per peptide
-    peptide_column:
-        A column name or `Expr` whose value is a unique identifier for each peptide
-    protein_column:
-        A column name or `Expr` whose value is the set of protein identifiers associated with each peptide
-    heuristic:
-        The name of a built-in heuristic (one of "len", "nsp", "errprob", "qvalue"), or None. Ignored if
-        `weight_column` is specified. When neither `heuristic` nor `weight_column` is specified (or if both
-        ore None) the default "len" will be used.
-    errprob_column:
-        A column name or `Expr` whose value is peptide posterior error probability (PEP). Required when
-        heuristic is one of "nsp" or "errprob".
-    qvalue_column:
-        A column name or `Expr` whose value is peptide q-value. Required when heuristic is "qvalue".
-    weight_column:
-        A column name or `Expr` giving peptide weights. All values must be finite and positive.
-    use_max_weight:
-        True if weights should be summed to give protein weights, or False to use the sum. Ignored unless
-        `weight_column` is specified.
+    peptides_table : DataFrame | LazyFrame
+        A Polars frame with a single row per peptide
+    peptide_column : str | Expr
+        A column name or ``Expr`` whose value is a unique identifier for each peptide
+    protein_column : str | Expr
+        A column name or ``Expr`` whose value is the set of protein identifiers associated with each peptide
+    heuristic : str, optional
+        The name of a built-in heuristic (one of ``{"len", "nsp", "errprob", "qvalue"}``), or ``None``. Ignored if
+        ``weight_column`` is specified. When neither ``heuristic`` nor ``weight_column`` is specified (or if both
+        ore ``None``) the default ``"len"`` will be used.
+    errprob_column : str | Expr, optional
+        A column name or ``Expr`` whose value is peptide posterior error probability (PEP). Required when
+        heuristic is one of ``{"nsp", "errprob"}``.
+    qvalue_column : str | Expr, optional
+        A column name or ``Expr`` whose value is peptide q-value. Required when heuristic is ``"qvalue"``.
+    weight_column : str | Expr, optional
+        A column name or ``Expr`` giving peptide weights. All values must be finite and positive.
+    use_max_weight : bool, optional
+        `True` if weights should be summed to give protein weights, or ``False`` to use the sum.
+        Ignored unless ``weight_column`` is specified.
 
     Returns
     -------
-    polars.Dataframe
+    out : polars.DataFrame
         A Polars DataFrame, with the following columns:
 
-        - `peptide`: Column containing peptide identifiers
-        - `protein_group`: Column containing lists of protein identifiers, specifying each peptide's group
-        - `proteotypic`: Column with boolean proteotypicity for each peptide
+        - ``peptide``: Column containing peptide identifiers
+        - ``protein_group``: Column containing lists of protein identifiers, specifying each peptide's group
+        - ``proteotypic``: Column with boolean proteotypicity for each peptide
     """
     if weight_column is not None:
         weights_expr = (
@@ -146,25 +146,26 @@ def get_heuristic(
     qvalue_column: _Union[None, str, _pl.Expr] = None,
 ) -> _Tuple[_Optional[_pl.Expr], bool]:
     """
-    Given a heuristic name or column of weights, return an appropriate expression and reduction strategy (max or sum).
+    Get the expression and reduction strategy for a heuristic
 
     Parameters
     ----------
-    heuristic:
-        The name of a built-in heuristic (one of "len", "nsp", "errprob", "qvalue"), or None. When unspecified
-        (or None) the default "len" will be used.
-    errprob_column:
-        A column name or `Expr` whose value is peptide posterior error probability (PEP). Required when
-        heuristic is one of "nsp" or "errprob", otherwise ignored.
-    qvalue_column:
-        A column name or `Expr` whose value is peptide q-value. Required when heuristic is "qvalue", otherwise ignored.
+    heuristic : str, optional
+        The name of a built-in heuristic (one of ``{"len", "nsp", "errprob", "qvalue"}``), or ``None``.
+        When unspecified or ``None`` the default ``"len"`` will be used.
+    errprob_column : str | Expr, optional
+        A column name or ``Expr`` whose value is peptide posterior error probability (PEP). Required when
+        heuristic is one of ``{"nsp", "errprob"}``, otherwise ignored.
+    qvalue_column: str | Expr, optional
+        A column name or ``Expr`` whose value is peptide *q*-value. Required when heuristic is ``"qvalue"``,
+        otherwise ignored.
 
     Returns
     -------
-    weight_expr: polars.Expr
-        Expr giving weights for each peptide row, or `None` to use equal weights
-    use_max_weight: bool
-        True if weights should be summed to give protein weights, or False to use the sum.
+    weight_expr : polars.Expr
+        ``Expr`` giving weights for each peptide row, or ``None`` to use equal weights
+    use_max_weight : bool
+        ``True`` if weights should be summed to give protein weights, or ``False`` to use the sum.
     """
     if heuristic is None or heuristic == "len":
         return None, False
@@ -204,17 +205,17 @@ def peptides_group_frame(
     proteotypic: _np.ndarray,
 ) -> _pl.DataFrame:
     """
-    Convert an index-based grouping result into a Polars DataFrame with a row per peptide.
+    Convert an index-based grouping result into a Polars DataFrame with a row per peptide
 
     Parameters
     ----------
-    groups:
-        List of (protein_idxs, peptide_idxs) tuples
-    proteins:
-        List of protein identifiers, corresponding to indices in `groups`
-    peptides:
-        List of peptide identifiers, corresponding to indices in `groups`
-    proteotypic:
+    groups :
+        List of ``(protein_idxs, peptide_idxs)`` tuples
+    proteins :
+        List of protein identifiers, corresponding to indices in ``groups``
+    peptides :
+        List of peptide identifiers, corresponding to indices in ``groups``
+    proteotypic :
         Array of peptide proteotypicity flags
 
     Returns
@@ -222,9 +223,9 @@ def peptides_group_frame(
     polars.Dataframe
         A Polars DataFrame, with the following columns:
 
-        - `peptide`: Column containing peptide identifiers
-        - `protein_group`: Column containing lists of protein identifiers, specifying each peptide's group
-        - `proteotypic`: Column with boolean proteotypicity for each peptide
+        - ``peptide``: Column containing peptide identifiers
+        - ``protein_group``: Column containing lists of protein identifiers, specifying each peptide's group
+        - ``proteotypic``: Column with boolean proteotypicity for each peptide
     """
     groups_frame = _pl.from_records(
         [
@@ -261,27 +262,28 @@ def infer_sparse_conncomp(
     parallel_kwargs: dict = None,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
     """
-    Given a matrix-encoded graph, perform inference in parallel on connected components. For more information, see
-    `infer_sparse_graph`.
+    Given a matrix-encoded graph, perform inference in parallel on connected components
+
+    For more information, see :py:func:`infer_sparse_graph`.
 
     Parameters
     ----------
-    matrix:
+    matrix :
         sparse array encoding peptides as rows and proteins as columns
-    weights:
-        array of peptide weights. If unspecified or `None`, use equal weights for all peptides.
-    use_max_weight:
-        If True, protein weight will be computed as the maximum peptide weight.
-        If False, the sum of weights will be used, allowing for slightly faster matrix operations.
-    infer_form:
-        Convert each component to the named form before inference. If None, no conversion is done.
+    weights :
+        array of peptide weights. If unspecified or ``None``, use equal weights for all peptides.
+    use_max_weight :
+        If ``True``, protein weight will be computed as the maximum peptide weight.
+        If ``False``, the sum of weights will be used, allowing for slightly faster matrix operations.
+    infer_form :
+        Convert each component to the named form before inference. If ``None``, no conversion is done.
         This parameter is a tuning option that should not be specified for normal uses.
 
     Returns
     -------
-    assignment: list[tuple]
-        list of (protein_idxs, peptide_idxs)
-    proteotypic: numpy.ndarray
+    assignment : list[tuple]
+        list of ``(protein_idxs, peptide_idxs)``
+    proteotypic : numpy.ndarray
         array of booleans indicating proteotypicity
     """
     n_peps, n_prots = matrix.shape
@@ -343,12 +345,14 @@ def infer_sparse_graph(
     use_max_weight: bool = False,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
     """
-    Perform greedy set-cover on the given sparse matrix, using the given peptide weights. Depending on the value
-    of `use_max_weight` weights for a protein will be computed as either the sum or maximum of peptide weights.
+    Perform greedy set-cover on the given sparse matrix, using the given peptide weights
+
+    Depending on the value of ``use_max_weight`` weights for a protein will be computed as either the sum
+    or maximum of peptide weights.
 
     This implementation employs matrix multiplication to optimize operations on the graph, providing
-    a large speedup over dict- or set-based implementations. This is inspired by the `set_cover_greedy`
-    method from [`geomcover`](https://github.com/peekxc/geomcover/blob/master/src/geomcover/cover.py),
+    a large speedup over dict- or set-based implementations. This is inspired by the ``set_cover_greedy``
+    method from `geomcover <https://github.com/peekxc/geomcover/blob/master/src/geomcover/cover.py>`_,
     originally under Apache 2.0 license. However, this implementation employs additional steps to
     perform exclusive assignment of peptides to groups, grouping of ambiguous proteins, and determination
     of which peptides are "proteotypic", meaning they unambiguously identify the group. Non-proteotypic
@@ -356,19 +360,19 @@ def infer_sparse_graph(
 
     Parameters
     ----------
-    mat:
+    mat :
         sparse array encoding peptides as rows and proteins as columns
-    weights:
-        array of peptide weights. If unspecified or `None`, use equal weights for all peptides.
-    use_max_weight:
-        If True, protein weight will be computed as the maximum peptide weight.
-        If False, the sum of weights will be used, allowing for slightly faster matrix operations.
+    weights :
+        array of peptide weights. If unspecified or ``None``, use equal weights for all peptides.
+    use_max_weight :
+        If ``True``, protein weight will be computed as the maximum peptide weight.
+        If ``False``, the sum of weights will be used, allowing for slightly faster matrix operations.
 
     Returns
     -------
-    assignment: list[tuple[numpy.ndarray, numpy.ndarray]]
-        list of (protein_idxs, peptide_idxs)
-    proteotypic: numpy.ndarray
+    assignment : list[tuple[numpy.ndarray, numpy.ndarray]]
+        list of ``(protein_idxs, peptide_idxs)``
+    proteotypic : numpy.ndarray
         array of booleans indicating proteotypicity
     """
     n_peps, n_prots = mat.shape
@@ -473,19 +477,20 @@ def compute_proteotypicity(
     assignment,
 ):
     """
-    Compute proteotypicity for the given graph and grouping.
+    Compute proteotypicity for the given graph and grouping
+
     It is assumed that all peptides are assigned.
 
     Parameters
     ----------
-    mat:
+    mat :
         sparse-matrix encoded graph
-    assignment:
-        list of (protein_idxs, peptide_idxs)
+    assignment :
+        list of ``(protein_idxs, peptide_idxs)``
 
     Returns
     -------
-    np.ndarray
+    out : numpy.ndarray
         Boolean array giving roteotypicity for each peptide
     """
     _logger = _logging.getLogger(compute_proteotypicity.__name__)
