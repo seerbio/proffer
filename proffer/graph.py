@@ -136,6 +136,8 @@ def build_sparse_graph(
     _np.cumsum(indptr, out=indptr)
     n_elems = indptr[-1]
 
+    assert n_elems > 0, "No edges found in the graph!"
+
     # Use the index pointers to store the weights (data) and column indices for each edge
     # Speedy alternative to np.concatenate([list(s) for s in S])
     indices = _np.empty(n_elems, dtype=_np.int64)

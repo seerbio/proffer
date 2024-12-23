@@ -60,6 +60,8 @@ def test_build_sparse_graph(dataset, kwargs):
     """
     Check that `build_sparse_graph` behaves as expected with a variety of datasets.
     """
+    dataset = dataset.unique(subset=["sequence"], keep="first")
+
     mat, peps, prots = build_sparse_graph(dataset, **kwargs)
 
     n_peps = len(peps)

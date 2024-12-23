@@ -84,6 +84,19 @@ __all__ = ["main"]
     help="If peptide weights should be combined by max or sum to determine protein weights. Ignored unless weight-column is specified.",
 )
 @click.option(
+    "--reannotate/--no-reannotate",
+    is_flag=True,
+    required=False,
+    default=True,
+    help="Enable reannotation of peptides using the specified FASTA. Has no effect if --fasta is not specified.",
+)
+@click.option(
+    "--fasta",
+    required=False,
+    default=None,
+    help="The path or URI to a FASTA file to use for reannotation. If unspecified, reannotation is disabled.",
+)
+@click.option(
     "-o",
     "--output",
     required=False,
@@ -113,6 +126,8 @@ def main(
     qvalue_column,
     weight_column,
     use_max_weight,
+    reannotate,
+    fasta,
     output,
     verbose,
     quiet,
@@ -148,6 +163,8 @@ def main(
         qvalue_column=qvalue_column,
         weight_column=weight_column,
         use_max_weight=use_max_weight,
+        reannotate=reannotate and fasta is not None,
+        fasta_uri=fasta,
     )
 
     stop = _time()
