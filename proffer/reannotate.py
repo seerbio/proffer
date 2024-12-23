@@ -1,6 +1,9 @@
-import polars as pl
 from typing import List, Optional, Union, Tuple, Iterable
-from preppers import annotate_fasta, annotate_fasta_bytes
+
+import fsspec
+import polars as pl
+
+from preppers import annotate_fasta_bytes
 
 
 def reannotate(
@@ -40,8 +43,10 @@ def reannotate(
     peptides, sequence_expr = get_sequences(peptides_table, peptide_column)
 
     if fasta_uri is not None:
-        annotations = annotate_fasta(peptides, fasta_uri)
-    elif fasta_bytes is not None:
+        with fsspec.open(fasta_uri, "rb") as f:
+            fasta_bytes = f.read()
+
+    if fasta_bytes is not None:
         annotations = annotate_fasta_bytes(peptides, fasta_bytes)
     else:
         raise ValueError(
@@ -120,6 +125,9 @@ def _reannotate_with(
         else peptides_table
     )
 
+    assert len(annotations[0]) > 0, "No annoated peptides! Check your dataset!"
+    assert len(annotations[1]) > 0, "No annotated proteins! Check your FASTA!"
+
     pep_ids_df = pl.from_records(
         annotations[0],
         orient="row",
@@ -136,15 +144,21 @@ def _reannotate_with(
         .agg("__protein_id")
     )
 
+    assert (
+        len(annotations_df) > 0
+    ), "No annotated edges! Did you provide the correct FASTA?"
+
     result = (
         peptides.join(
             pep_ids_df.lazy(),
             on=sequence_column,
-            how="left",
+            how="inner",
+            # how="left",
         )
         .join(
             annotations_df.lazy(),
             on="__peptide_id",
+            how="inner",
             # how="left",
         )
         .with_columns(

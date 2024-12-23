@@ -1,5 +1,6 @@
 """These tests verify that the Proffer CLI works as expected."""
 
+import logging
 from pathlib import Path
 import shutil
 import subprocess
@@ -7,6 +8,8 @@ import subprocess
 import json
 import polars as pl
 import pytest
+
+_logger = logging.getLogger(__name__)
 
 
 def test_cli_help():
@@ -103,3 +106,38 @@ def test_cli_output(input_file, tmp_path):
         "protein_group": pl.List(pl.String),
         "proteotypic": pl.Boolean,
     }
+
+
+def test_cli_reannotate(input_file, fasta_path):
+    cmd = [
+        "proffer",
+        str(input_file),
+        "--format",
+        "tsv",
+        "--qvalue-threshold",
+        "0.01",
+        "--qvalue-column",
+        "q-value",
+        "--errprob-column",
+        "posterior_error_prob",
+        "--fasta",
+        fasta_path,
+    ]
+
+    result = subprocess.run(
+        cmd,
+        check=False,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+    )
+
+    _logger.warning("%s", result.stderr.decode())
+
+    result.check_returncode()
+
+    # Throws if output is invalid
+    res_dicts = json.loads(result.stdout)
+    for d in res_dicts:
+        assert "peptide" in d
+        assert "protein_group" in d
+        assert "proteotypic" in d
