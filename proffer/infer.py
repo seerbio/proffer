@@ -76,7 +76,8 @@ def infer(
     reannotate : bool, optional
         If ``True``, use the specified FASTA to determine protein IDs for each peptide.
         When enabled, the `peptide_column` MUST contain peptide sequences! These can contain embedded modification
-        strings in parentheses (``()``) or square brackets (``[]``), which will be removed before inference.
+        strings in parentheses (``()``) or square brackets (``[]``), and terminal information (leading/trailing
+        residue (or ``-``) separated by a dot (``.``)), which will be removed before inference.
 
         See `fasta_uri` and `fasta_bytes` for more information.
     fasta_uri : str, optional

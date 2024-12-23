@@ -1,9 +1,12 @@
+import logging
 from typing import List, Optional, Union, Tuple, Iterable
 
 import fsspec
 import polars as pl
 
 from preppers import annotate_fasta_bytes
+
+_logger = logging.getLogger(__name__)
 
 
 def reannotate(
@@ -16,7 +19,8 @@ def reannotate(
     Reannotate the peptides table with annotations from a FASTA file, read from a URI or bytes.
 
     The `peptide_column` MUST contain peptide sequences! These can contain embedded modification
-    strings in parentheses (``()``) or square brackets (``[]``), which will be removed before inference.
+    strings in parentheses (``()``) or square brackets (``[]``), and terminal information (leading/trailing
+    residue (or ``-``) separated by a dot (``.``)), which will be removed before inference.
 
     Arguments
     ---------
@@ -87,7 +91,9 @@ def get_sequences(
         peptide_column
         if isinstance(peptide_column, pl.Expr)
         else pl.col(peptide_column)
-    ).str.replace_all(r"\([^\(\)]*\)|\[[^\[\]]*\]$", "", literal=False)
+    ).str.replace_all(
+        r"\([^\(\)]*\)|\[[^\[\]]*\]]|^.\.|\..$", "", literal=False
+    )
 
     peptides = peptides_table
     if isinstance(peptides, pl.DataFrame):
@@ -152,14 +158,10 @@ def _reannotate_with(
         peptides.join(
             pep_ids_df.lazy(),
             on=sequence_column,
-            how="inner",
-            # how="left",
         )
         .join(
             annotations_df.lazy(),
             on="__peptide_id",
-            how="inner",
-            # how="left",
         )
         .with_columns(
             __protein_id=pl.coalesce("__protein_id", pl.lit([])),
