@@ -53,9 +53,12 @@ def reannotate(
                 fasta_bytes = f.read()
         except:
             _logger.warning(
-                "Unable to read FASTA from %s with fsspec, trying fallback…",
+                "Unable to read FASTA from %s with fsspec",
                 fasta_uri,
+                exc_info=True,
             )
+            _logger.warning("Falling back to read local FASTA…")
+
             fasta_bytes = _Path(fasta_uri).read_bytes()
 
     if fasta_bytes is not None:
