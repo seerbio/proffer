@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path as _Path
 from typing import List, Optional, Union, Tuple, Iterable
 
 import fsspec
@@ -47,8 +48,15 @@ def reannotate(
     peptides, sequence_expr = get_sequences(peptides_table, peptide_column)
 
     if fasta_uri is not None:
-        with fsspec.open(fasta_uri, "rb") as f:
-            fasta_bytes = f.read()
+        try:
+            with fsspec.open(fasta_uri, "rb") as f:
+                fasta_bytes = f.read()
+        except:
+            _logger.warning(
+                "Unable to read FASTA from %s with fsspec, trying fallback…",
+                fasta_uri,
+            )
+            fasta_bytes = _Path(fasta_uri).read_bytes()
 
     if fasta_bytes is not None:
         annotations = annotate_fasta_bytes(peptides, fasta_bytes)
