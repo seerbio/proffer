@@ -19,14 +19,43 @@ def assert_valid_grouping(result, *_, n_peps=None, peptides=None):
     assert all(list(ps) for ps, _ in result), "Some protein sets are empty!"
     assert all(list(ps) for _, ps in result), "Some peptide sets are empty!"
 
-    for i in range(len(result)):
-        for j in range(i):
-            assert all(
-                p not in result[j][0] for p in result[i][0]
-            ), "Some proteins were shared!"
-            assert all(
-                p not in result[j][1] for p in result[i][1]
-            ), "Some peptides were shared!"
+    # Check for shared peptides/proteins
+    edges = pl.from_records(
+        [
+            (pep, prot, i)
+            for i, (prots, peps) in enumerate(result)
+            for pep in peps
+            for prot in prots
+        ],
+        orient="row",
+        schema=("peptide", "protein", "group"),
+    )
+
+    # Check for shared peptides
+    shared_peps = (
+        edges.group_by("peptide")
+        .agg(
+            num=pl.col("group").n_unique(),
+            proteins="protein",
+        )
+        .filter(pl.col("num") > 1)
+    )
+    assert len(shared_peps) == 0, "Some peptides were shared! " + str(
+        shared_peps
+    )
+
+    # Check for shared proteins
+    shared_prots = (
+        edges.group_by("protein")
+        .agg(
+            num=pl.col("group").n_unique(),
+            peptides="peptide",
+        )
+        .filter(pl.col("num") > 1)
+    )
+    assert len(shared_prots) == 0, "Some proteins were shared! " + str(
+        shared_prots
+    )
 
     if peptides is not None:
         assert set(chain(*(ps for _, ps in result))) == set(
