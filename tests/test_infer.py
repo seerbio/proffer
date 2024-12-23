@@ -484,11 +484,19 @@ def test_infer_end_to_end(dataset, kwargs):
     )
 
 
-def test_infer_reannotate_bytes(real_dataset, fasta_bytes):
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(),
+        dict(peptide_column=pl.col("sequence")),
+        dict(protein_column=pl.col("proteins")),
+    ],
+)
+def test_infer_reannotate(real_dataset, fasta_path, kwargs):
     """
     Test that we can reannotate with a fasta stored as bytes.
     """
-    res = infer(real_dataset, reannotate=True, fasta_bytes=fasta_bytes)
+    res = infer(real_dataset, reannotate=True, fasta_uri=fasta_path, **kwargs)
 
     if isinstance(real_dataset, pl.LazyFrame):
         real_dataset = real_dataset.collect()
@@ -502,7 +510,60 @@ def test_infer_reannotate_bytes(real_dataset, fasta_bytes):
         .unique(),
     )
 
-    # TODO: assertions for reannotation!
+    assert (
+        res.select(
+            pl.col("protein_group").explode(),
+        )
+        .unique()
+        .filter(
+            ~pl.col("protein_group").str.starts_with(">reann_"),
+        )
+        .to_series()
+        .len()
+        == 0
+    )
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(),
+        dict(peptide_column=pl.col("sequence")),
+        dict(protein_column=pl.col("proteins")),
+    ],
+)
+def test_infer_reannotate_bytes(real_dataset, fasta_bytes, kwargs):
+    """
+    Test that we can reannotate with a fasta stored as bytes.
+    """
+    res = infer(
+        real_dataset, reannotate=True, fasta_bytes=fasta_bytes, **kwargs
+    )
+
+    if isinstance(real_dataset, pl.LazyFrame):
+        real_dataset = real_dataset.collect()
+
+    assert_valid_grouping_table(
+        res,
+        peptides=real_dataset.select(
+            "sequence",
+        )
+        .to_series()
+        .unique(),
+    )
+
+    assert (
+        res.select(
+            pl.col("protein_group").explode(),
+        )
+        .unique()
+        .filter(
+            ~pl.col("protein_group").str.starts_with(">reann_"),
+        )
+        .to_series()
+        .len()
+        == 0
+    )
 
 
 @pytest.mark.parametrize(

@@ -45,21 +45,33 @@ def real_dataset(request) -> Union[pl.DataFrame, pl.LazyFrame]:
 
 
 @pytest.fixture
-def fasta_bytes() -> bytes:
-    return Path("data/proteins.fa").read_bytes()
+def fasta_path(tmp_path) -> Path:
+    src = Path("data/proteins.fa")
+
+    dest = tmp_path / src.name
+
+    with open(src, "rb") as f, open(dest, "wb") as t:
+        t.write(f.read())  # slurps to memory! OK for test data
+
+    return dest
+
+
+@pytest.fixture
+def fasta_bytes(fasta_path) -> bytes:
+    return fasta_path.read_bytes()
 
 
 @pytest.fixture
 def real_precursors() -> pl.LazyFrame:
-    return pl.scan_parquet("data/precursors.parquet").select(
-        sequence=pl.concat_str(
-            "PeptideStringWithMods",
-            pl.lit("+"),
-            "Charge",
-        ),
-        proteins="proteins",
-        qvalue="precursor-qvalue",
-        errprob="precursor-errprob",
+    return (
+        pl.scan_parquet("data/precursors.parquet")
+        .sort("precursor-qvalue", descending=False)
+        .select(
+            sequence="PeptideStringWithMods",
+            proteins="proteins",
+            qvalue="precursor-qvalue",
+            errprob="precursor-errprob",
+        )
     )
 
 

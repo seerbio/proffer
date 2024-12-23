@@ -27,6 +27,7 @@ from .graph import (
     iter_connected_components as _iter_connected_components,
     to_canonical as _to_canonical,
 )
+from .reannotate import reannotate as _reannotate
 
 _logger = _logging.getLogger(__name__)
 
@@ -74,6 +75,9 @@ def infer(
         Ignored unless ``weight_column`` is specified.
     reannotate : bool, optional
         If ``True``, use the specified FASTA to determine protein IDs for each peptide.
+        When enabled, the `peptide_column` MUST contain peptide sequences! These can contain embedded modification
+        strings in parentheses (``()``) or square brackets (``[]``), which will be removed before inference.
+
         See `fasta_uri` and `fasta_bytes` for more information.
     fasta_uri : str, optional
         A URI (as understood by ``fspec``) or a local file path of a FASTA file . Ignored when ``reannotate=False``.
@@ -101,6 +105,15 @@ def infer(
             errprob_column,
             qvalue_column,
         )
+
+    if reannotate:
+        peptides_table = _reannotate(
+            peptides_table,
+            peptide_column,
+            fasta_uri=fasta_uri,
+            fasta_bytes=fasta_bytes,
+        )
+        protein_column = "__protein_id"
 
     if weights_expr is not None:
         if not isinstance(peptide_column, _pl.Expr):
