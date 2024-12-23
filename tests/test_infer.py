@@ -455,6 +455,41 @@ def test_infer_end_to_end(dataset, kwargs):
     )
 
 
+def test_infer_reannotate_bytes(real_dataset, fasta_bytes):
+    """
+    Test that we can reannotate with a fasta stored as bytes.
+    """
+    res = infer(real_dataset, reannotate=True, fasta_bytes=fasta_bytes)
+
+    if isinstance(real_dataset, pl.LazyFrame):
+        real_dataset = real_dataset.collect()
+
+    assert_valid_grouping_table(
+        res,
+        peptides=real_dataset.select(
+            "sequence",
+        )
+        .to_series()
+        .unique(),
+    )
+
+    # TODO: assertions for reannotation!
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        dict(reannotate=True),
+    ],
+)
+def test_infer_invalid_reannotate(real_dataset, kwargs):
+    """
+    Test running inference end-to-end on a Polars frame.
+    """
+    with pytest.raises(ValueError):
+        infer(real_dataset, **kwargs)
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [

@@ -42,6 +42,9 @@ def infer(
     qvalue_column: _Union[None, str, _pl.Expr] = None,
     weight_column: _Union[None, str, _pl.Expr] = None,
     use_max_weight: _Optional[bool] = None,
+    reannotate: _Optional[bool] = False,
+    fasta_uri: _Optional[str] = None,
+    fasta_bytes: _Optional[bytes] = None,
 ) -> _pl.DataFrame:
     """
     Perform inference on a table of peptides
@@ -52,8 +55,9 @@ def infer(
         A Polars frame with a single row per peptide
     peptide_column : str | Expr
         A column name or ``Expr`` whose value is a unique identifier for each peptide
-    protein_column : str | Expr
-        A column name or ``Expr`` whose value is the set of protein identifiers associated with each peptide
+    protein_column : str | Expr, optional
+        A column name or ``Expr`` whose value is the set of protein identifiers associated with each peptide.
+        Ignored if ``reannotate`` is ``True``.
     heuristic : str, optional
         The name of a built-in heuristic (one of ``{"len", "nsp", "errprob", "qvalue"}``), or ``None``. Ignored if
         ``weight_column`` is specified. When neither ``heuristic`` nor ``weight_column`` is specified (or if both
@@ -68,6 +72,13 @@ def infer(
     use_max_weight : bool, optional
         `True` if weights should be summed to give protein weights, or ``False`` to use the sum.
         Ignored unless ``weight_column`` is specified.
+    reannotate : bool, optional
+        If ``True``, use the specified FASTA to determine protein IDs for each peptide.
+        See `fasta_uri` and `fasta_bytes` for more information.
+    fasta_uri : str, optional
+        A URI (as understood by ``fspec``) or a local file path of a FASTA file . Ignored when ``reannotate=False``.
+    fasta_bytes : bytes, optional
+        Python ``bytes`` of a FASTA file. Ignored when ``reannotate=False`` or `fasta_uri` is specified.
 
     Returns
     -------

@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from random import sample, gauss
 from typing import Union
 
@@ -29,6 +30,23 @@ def sparray_fmt(request):
 )
 def dataset(request) -> Union[pl.DataFrame, pl.LazyFrame]:
     return request.getfixturevalue(request.param)
+
+
+@pytest.fixture(
+    params=[
+        "real_precursors_tiny",
+        "real_precursors_tiny_eager",
+        "real_precursors_small",
+        "real_precursors_small_eager",
+    ],
+)
+def real_dataset(request) -> Union[pl.DataFrame, pl.LazyFrame]:
+    return request.getfixturevalue(request.param)
+
+
+@pytest.fixture
+def fasta_bytes() -> bytes:
+    return Path("data/proteins.fa").read_bytes()
 
 
 @pytest.fixture
