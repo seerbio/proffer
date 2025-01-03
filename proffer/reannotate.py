@@ -169,15 +169,18 @@ def _reannotate_with(
         peptides.join(
             pep_ids_df.lazy(),
             on=sequence_column,
+            how="left",
+            validate="m:1",  # join keys should be unique in pep_ids_df
         )
         .join(
             annotations_df.lazy(),
             on="__peptide_id",
+            how="left",
+            validate="m:1",  # join keys should be unique in annotations_df
         )
         .with_columns(
             __protein_id=pl.coalesce("__protein_id", pl.lit([])),
         )
-        # .drop("peptide_id")
     )
 
     return result

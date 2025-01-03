@@ -136,6 +136,10 @@ def infer(
         peptide_column=peptide_column,
         protein_column=protein_column,
     )
+    _logger.debug(
+        "Built sparse graph encoding for %d peptides and %d proteins",
+        *mat.shape,
+    )
 
     # Get the peptide weights
     if weights_expr is None:
@@ -449,7 +453,9 @@ def infer_sparse_graph(
             n_peps,
         ), f"Unexpected shape for coverage mask: {pep_mask.shape}"
 
-        peps = pep_mask.nonzero()[-1]  # scipy < 1.15.0 would return a 2-tuple here; later versions return a 1-tuple
+        peps = pep_mask.nonzero()[
+            -1
+        ]  # scipy < 1.15.0 would return a 2-tuple here; later versions return a 1-tuple
         _logger.debug("Best next protein covers: %s", peps)
 
         # Check for subsumed proteins
@@ -476,7 +482,9 @@ def infer_sparse_graph(
         ), f"Unexpected shape for subsume mask: {subsumed.shape}"
 
         # Get indices of subsumed proteins; this will include our optimal index
-        subsumed_prots = subsumed.nonzero()[-1]  # scipy < 1.15.0 would return a 2-tuple here; later versions return a 1-tuple
+        subsumed_prots = subsumed.nonzero()[
+            -1
+        ]  # scipy < 1.15.0 would return a 2-tuple here; later versions return a 1-tuple
         _logger.debug("Will subsume proteins: %s", subsumed_prots)
         assert len(subsumed_prots) >= 1, "Not enough subsumed proteins!"
         assert (
