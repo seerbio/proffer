@@ -496,6 +496,8 @@ def test_infer_reannotate(real_dataset, fasta_path, kwargs):
     """
     Test that we can reannotate with a fasta stored as bytes.
     """
+    reference_res = infer(real_dataset, reannotate=False, **kwargs)
+
     res = infer(real_dataset, reannotate=True, fasta_uri=fasta_path, **kwargs)
 
     if isinstance(real_dataset, pl.LazyFrame):
@@ -509,6 +511,11 @@ def test_infer_reannotate(real_dataset, fasta_path, kwargs):
         .to_series()
         .unique(),
     )
+
+    assert (
+        res.select(pl.len()).item() == reference_res.select(pl.len()).item()
+    ), "Got different number of rows with reannotation!"
+    # assert res.select(pl.col("protein_group").list.join(";").n_unique()).item() == reference_res.select(pl.col("protein_group").list.join(";").n_unique()).item(), "Got different number of protein groups with reannotation!"
 
     assert (
         res.select(
@@ -536,6 +543,8 @@ def test_infer_reannotate_bytes(real_dataset, fasta_bytes, kwargs):
     """
     Test that we can reannotate with a fasta stored as bytes.
     """
+    reference_res = infer(real_dataset, reannotate=False, **kwargs)
+
     res = infer(
         real_dataset, reannotate=True, fasta_bytes=fasta_bytes, **kwargs
     )
@@ -551,6 +560,11 @@ def test_infer_reannotate_bytes(real_dataset, fasta_bytes, kwargs):
         .to_series()
         .unique(),
     )
+
+    assert (
+        res.select(pl.len()).item() == reference_res.select(pl.len()).item()
+    ), "Got different number of rows with reannotation!"
+    # assert res.select(pl.col("protein_group").list.join(";").n_unique()).item() == reference_res.select(pl.col("protein_group").list.join(";").n_unique()).item(), "Got different number of protein groups with reannotation!"
 
     assert (
         res.select(
