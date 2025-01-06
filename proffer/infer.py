@@ -322,6 +322,12 @@ def infer_sparse_conncomp(
 
     def infer_component(comp):
         submat, peps, prots = comp
+
+        if not len(peps):
+            raise ValueError("Connected component had no peptides!")
+        if not len(prots):
+            raise ValueError("Connected component had no proteins!")
+
         # If requested, convert submatrix form
         if infer_form is not None:
             submat = _to_canonical(submat, infer_form)

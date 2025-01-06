@@ -175,7 +175,7 @@ def _reannotate_with(
         .join(
             annotations_df.lazy(),
             on="__peptide_id",
-            how="left",
+            how="inner",  # TODO: WARNING WHEN PEPTIDES ARE DROPPED
             validate="m:1",  # join keys should be unique in annotations_df
         )
         .with_columns(
