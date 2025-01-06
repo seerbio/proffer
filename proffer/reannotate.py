@@ -45,6 +45,18 @@ def reannotate(
     ValueError
         If neither fasta_uri nor fasta_bytes is provided.
     """
+    n_rows = (
+        (
+            peptides_table
+            if isinstance(peptides_table, pl.LazyFrame)
+            else peptides_table.lazy()
+        )
+        .select(pl.len())
+        .collect()
+        .item()
+    )
+    _logger.info("Will reannotate %d rows", n_rows)
+
     peptides, sequence_expr = get_sequences(peptides_table, peptide_column)
 
     if fasta_uri is not None:
@@ -98,6 +110,10 @@ def get_sequences(
     sequence_expr : pl.Expr
         An ``Expr`` that gives the peptide sequences.
     """
+    peptides = peptides_table
+    if isinstance(peptides, pl.DataFrame):
+        peptides = peptides.lazy()
+
     sequence_expr = (
         peptide_column
         if isinstance(peptide_column, pl.Expr)
@@ -106,15 +122,17 @@ def get_sequences(
         r"\([^\(\)]*\)|\[[^\[\]]*\]]|^.\.|\..$", "", literal=False
     )
 
-    peptides = peptides_table
-    if isinstance(peptides, pl.DataFrame):
-        peptides = peptides.lazy()
-
-    peptides = (
+    sequences = (
         peptides.select(sequence_expr).unique().collect().to_series().to_list()
     )
 
-    return peptides, sequence_expr
+    n_seqs = len(sequences)
+    n_peps = (
+        peptides.select(pl.col(peptide_column).n_unique()).collect().item()
+    )
+    _logger.info("Found %d unique sequences from %d peptides", n_seqs, n_peps)
+
+    return sequences, sequence_expr
 
 
 def _reannotate_with(
@@ -165,22 +183,24 @@ def _reannotate_with(
         len(annotations_df) > 0
     ), "No annotated edges! Did you provide the correct FASTA?"
 
-    result = (
-        peptides.join(
-            pep_ids_df.lazy(),
-            on=sequence_column,
-            how="left",
-            validate="m:1",  # join keys should be unique in pep_ids_df
-        )
-        .join(
-            annotations_df.lazy(),
-            on="__peptide_id",
-            how="inner",  # TODO: WARNING WHEN PEPTIDES ARE DROPPED
-            validate="m:1",  # join keys should be unique in annotations_df
-        )
-        .with_columns(
-            __protein_id=pl.coalesce("__protein_id", pl.lit([])),
-        )
+    result = peptides.join(
+        pep_ids_df.lazy(),
+        on=sequence_column,
+        how="left",
+        validate="m:1",  # join keys should be unique in pep_ids_df
+    ).join(
+        annotations_df.lazy(),
+        on="__peptide_id",
+        how="inner",
+        validate="m:1",  # join keys should be unique in annotations_df
     )
+
+    n_annot = result.select(pl.len()).collect().item()
+    n_unann = peptides.select(pl.len()).collect().item() - n_annot
+    _logger.info("Reannotated %d peptides", n_annot)
+    if n_unann > 0:
+        _logger.warning(
+            "Failed to annotate %d peptides! They will be dropped!", n_unann
+        )
 
     return result
