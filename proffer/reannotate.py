@@ -114,11 +114,13 @@ def get_sequences(
     if isinstance(peptides, pl.DataFrame):
         peptides = peptides.lazy()
 
-    sequence_expr = (
+    peptide_column = (
         peptide_column
         if isinstance(peptide_column, pl.Expr)
         else pl.col(peptide_column)
-    ).str.replace_all(
+    )
+
+    sequence_expr = peptide_column.str.replace_all(
         r"\([^\(\)]*\)|\[[^\[\]]*\]]|^.\.|\..$", "", literal=False
     )
 
@@ -127,9 +129,7 @@ def get_sequences(
     )
 
     n_seqs = len(sequences)
-    n_peps = (
-        peptides.select(pl.col(peptide_column).n_unique()).collect().item()
-    )
+    n_peps = peptides.select(peptide_column.n_unique()).collect().item()
     _logger.info("Found %d unique sequences from %d peptides", n_seqs, n_peps)
 
     return sequences, sequence_expr
