@@ -72,15 +72,56 @@ def test_reannotate_mods(sequence, kwargs):
         .unique()
         .collect()
         .to_series()
-        .to_list()
     ) == {">prot1"}
 
+    assert set(result.select("sequence").unique().collect().to_series()) == {
+        sequence
+    }
+    assert set(result.select("__sequence").unique().collect().to_series()) == {
+        "APEPTICEK"
+    }
+
+
+@pytest.mark.parametrize(
+    "sequence",
+    [
+        "-.APEPTICEK.-",
+        "K.ANOTHER.$",
+    ],
+)
+def test_reannotate_termini(sequence, kwargs):
+    """
+    Test reannotating a peptide with Percolator-encoded termini in their sequence strings
+    """
+
+    fasta_bytes = b">prot1\nAPEPTICEKANOTHER\n"
+
+    peptides = pl.from_records(
+        [
+            (sequence),
+        ],
+        orient="row",
+        schema=("sequence",),
+    )
+
+    result = reannotate(
+        peptides, peptide_column="sequence", fasta_bytes=fasta_bytes, **kwargs
+    )
+
     assert set(
-        result.select("sequence").unique().collect().to_series().to_list()
-    ) == {sequence}
-    assert set(
-        result.select("__sequence").unique().collect().to_series().to_list()
-    ) == {"APEPTICEK"}
+        result.select(pl.col("__protein_id").explode())
+        .unique()
+        .collect()
+        .to_series()
+    ) == {">prot1"}
+
+    assert set(result.select("sequence").unique().collect().to_series()) == {
+        sequence
+    }
+    assert all(
+        s in {"APEPTICEK", "ANOTHER"}
+        for s in result.select("__sequence").unique().collect().to_series()
+    )
 
 
 def test_reannotate_noexist(kwargs):
@@ -109,10 +150,9 @@ def test_reannotate_noexist(kwargs):
         .unique()
         .collect()
         .to_series()
-        .to_list()
     ) == {">prot1"}
 
     # ...but only _one_ of the peptides
-    assert set(
-        result.select("sequence").unique().collect().to_series().to_list()
-    ) == {"APEPTIDEK"}
+    assert set(result.select("sequence").unique().collect().to_series()) == {
+        "APEPTIDEK"
+    }
