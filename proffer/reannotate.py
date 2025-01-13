@@ -121,7 +121,7 @@ def get_sequences(
     )
 
     sequence_expr = peptide_column.str.replace_all(
-        r"\([^\(\)]*\)|\[[^\[\]]*\]]|^.\.|\..$", "", literal=False
+        r"\([^\(\)]*\)|\[[^\[\]]*\]|^.\.|\..$", "", literal=False
     )
 
     sequences = (
