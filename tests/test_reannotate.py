@@ -1,18 +1,10 @@
 import polars as pl
 import pytest
 
-from proffer.reannotate import reannotate, _reannotate_with
+from proffer.reannotate import reannotate
 
 
-@pytest.fixture
-def kwargs():
-    """
-    Stub (for now) to parameterize test cases with various behaviors
-    """
-    return dict()
-
-
-def test_reannotate_basic(real_dataset, fasta_bytes, kwargs):
+def test_reannotate_basic(real_dataset, fasta_bytes):
     """
     Test reannotation of peptide sequences
     """
@@ -21,7 +13,6 @@ def test_reannotate_basic(real_dataset, fasta_bytes, kwargs):
         real_dataset,
         peptide_column="sequence",
         fasta_bytes=fasta_bytes,
-        **kwargs,
     )
 
     assert (
@@ -36,6 +27,51 @@ def test_reannotate_basic(real_dataset, fasta_bytes, kwargs):
     ), "Some peptides were not reannotated!"
 
 
+def test_reannotate_decoys(real_dataset, fasta_bytes):
+    """
+    Test reannotation of peptide sequences
+    """
+    dataset = real_dataset.with_columns(
+        is_decoy=(pl.col("sequence").hash() % 3) == 0,
+    )
+
+    result = reannotate(
+        dataset,
+        peptide_column="sequence",
+        fasta_bytes=fasta_bytes,
+        reannotate_decoys=False,
+        decoy_column="is_decoy",
+    )
+
+    assert (
+        result.explode("__protein_id")
+        .filter(
+            ~pl.col("is_decoy"),
+            ~pl.col("__protein_id").str.starts_with(">reann_"),
+        )
+        .select(
+            pl.len(),
+        )
+        .collect()
+        .item()
+        == 0
+    ), "Some target peptides were not reannotated!"
+
+    assert (
+        result.explode("__protein_id")
+        .filter(
+            pl.col("is_decoy"),
+            pl.col("__protein_id").str.starts_with(">reann_"),
+        )
+        .select(
+            pl.len(),
+        )
+        .collect()
+        .item()
+        == 0
+    ), "Some decoy peptides were reannotated!"
+
+
 @pytest.mark.parametrize(
     "sequence",
     [
@@ -48,7 +84,7 @@ def test_reannotate_basic(real_dataset, fasta_bytes, kwargs):
         "APEPTIC[+57.021464]EK",
     ],
 )
-def test_reannotate_mods(sequence, kwargs):
+def test_reannotate_mods(sequence):
     """
     Test reannotating a peptide with modifications in the sequence
     """
@@ -64,7 +100,9 @@ def test_reannotate_mods(sequence, kwargs):
     )
 
     result = reannotate(
-        peptides, peptide_column="sequence", fasta_bytes=fasta_bytes, **kwargs
+        peptides,
+        peptide_column="sequence",
+        fasta_bytes=fasta_bytes,
     )
 
     assert set(
@@ -89,7 +127,7 @@ def test_reannotate_mods(sequence, kwargs):
         "K.ANOTHER.$",
     ],
 )
-def test_reannotate_termini(sequence, kwargs):
+def test_reannotate_termini(sequence):
     """
     Test reannotating a peptide with Percolator-encoded termini in their sequence strings
     """
@@ -105,7 +143,9 @@ def test_reannotate_termini(sequence, kwargs):
     )
 
     result = reannotate(
-        peptides, peptide_column="sequence", fasta_bytes=fasta_bytes, **kwargs
+        peptides,
+        peptide_column="sequence",
+        fasta_bytes=fasta_bytes,
     )
 
     assert set(
@@ -124,7 +164,7 @@ def test_reannotate_termini(sequence, kwargs):
     )
 
 
-def test_reannotate_noexist(kwargs):
+def test_reannotate_noexist():
     """
     Test reannotating a peptide that's not in the FASTA
     """
@@ -141,7 +181,9 @@ def test_reannotate_noexist(kwargs):
     )
 
     result = reannotate(
-        peptides, peptide_column="sequence", fasta_bytes=fasta_bytes, **kwargs
+        peptides,
+        peptide_column="sequence",
+        fasta_bytes=fasta_bytes,
     )
 
     # We should match the protein...

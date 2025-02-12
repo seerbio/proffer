@@ -15,6 +15,8 @@ def reannotate(
     peptide_column: Union[str, pl.Expr],
     fasta_uri: Optional[str] = None,
     fasta_bytes: Optional[bytes] = None,
+    reannotate_decoys: bool = False,
+    decoy_column: Union[str, pl.Expr] = None,t g
 ) -> pl.LazyFrame:
     """
     Reannotate the peptides table with annotations from a FASTA file, read from a URI or bytes.
@@ -22,6 +24,8 @@ def reannotate(
     The `peptide_column` MUST contain peptide sequences! These can contain embedded modification
     strings in parentheses (``()``) or square brackets (``[]``), and terminal information (leading/trailing
     residue (or ``-``) separated by a dot (``.``)), which will be removed before inference.
+
+    Any unannotated peptides will be dropped from the resulting frame.
 
     Arguments
     ---------
@@ -33,17 +37,29 @@ def reannotate(
         The URI of the FASTA file.
     fasta_bytes : Optional[bytes]
         The bytes of the FASTA file.
+    reannotate_decoys : bool (optional)
+        If ``True`` perform reannotation for all peptides. Otherwise, only target peptides will be reannotated,
+        and decoy peptides will be included with their original annotations.
+
+        Default: ``False``
+
+        Note: when ``True`` the FASTA must contain decoy sequences! Any unannotated sequences will be dropped.
+    decoy_column : str | pl.Expr (optional)
+        The name of a column or an expression the specifies if a peptide is a decoy.
+
+        Required if ``reannoate_decoys == False``
 
     Returns
     -------
-
     out : pl.LazyFrame
         The reannotated peptides table
 
     Raises
     ------
     ValueError
-        If neither fasta_uri nor fasta_bytes is provided.
+        If neither ``fasta_uri`` nor ``fasta_bytes`` is provided.
+    ValueError
+        If ``reannotate_decoys == False`` and ``decoy_column`` is not provided.
     """
     n_rows = (
         (
