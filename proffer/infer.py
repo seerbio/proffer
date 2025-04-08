@@ -115,6 +115,7 @@ def infer(
         peptides_table = _reannotate(
             peptides_table,
             peptide_column,
+            protein_column=protein_column,
             fasta_uri=fasta_uri,
             fasta_bytes=fasta_bytes,
             **(reannotate_kwargs or {}),
