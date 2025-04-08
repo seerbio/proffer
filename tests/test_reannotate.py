@@ -27,7 +27,7 @@ def test_reannotate_basic(real_dataset, fasta_bytes):
     ), "Some peptides were not reannotated!"
 
 
-def test_reannotate_decoys(real_dataset, fasta_bytes):
+def test_no_reannotate_decoys(real_dataset, fasta_bytes):
     """
     Test reannotation of peptide sequences
     """
@@ -198,3 +198,40 @@ def test_reannotate_noexist():
     assert set(result.select("sequence").unique().collect().to_series()) == {
         "APEPTIDEK"
     }
+
+
+def test_reannotate_missing_fasta(real_dataset):
+    with pytest.raises(ValueError):
+        reannotate(
+            real_dataset,
+            peptide_column="sequence",
+        )
+
+
+@pytest.fixture(
+    params=[
+        dict(reannotate_decoys=False),  # target_column is required
+        # dict(reannotate_decoys=True, decoy_sequence_column="sequence"),  # decoy_accession_prefix is required # TODO
+    ]
+)
+def invalid_reannotate_kwargs(request):
+    """
+    Fixture providing multiple invalid sets of reannotate kwargs.
+
+    Using a fixture instead of a parametrized test to permit future
+    test cases to use these parameter sets to ensure errors are
+    properly surfaced by higher-level functions.
+    """
+    return request.param
+
+
+def test_reannotate_invalid_kwargs(
+    real_dataset, fasta_bytes, invalid_reannotate_kwargs
+):
+    with pytest.raises(ValueError):
+        reannotate(
+            real_dataset,
+            peptide_column="sequence",
+            fasta_bytes=fasta_bytes,
+            **invalid_reannotate_kwargs,
+        )

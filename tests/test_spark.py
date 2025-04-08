@@ -113,9 +113,11 @@ def test_infer_spark(spark_dataset, heuristic, kwargs):
         heuristic in {"nsp", "errprob"}
     ):
         pytest.skip(f"Can't apply heuristic {heuristic} on this dataset")
+
     if getattr(spark_dataset, "qvalue_column", None) is None:
         if heuristic in {"qvalue"}:
             pytest.skip(f"Can't apply heuristic {heuristic} on this dataset")
+
         if "qvalue_threshold" in kwargs:
             pytest.skip("Can't test thresholding on this dataset")
 
