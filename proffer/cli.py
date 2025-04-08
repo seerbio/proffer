@@ -146,6 +146,17 @@ def main(
 
     start = _time()
 
+    reannotate = bool(reannotate) and (fasta is not None)
+    if reannotate:
+        reannotate_kwargs = {}
+        reannotate_kwargs["reannotate_decoys"] = reannotate_decoys
+        if not reannotate_decoys:
+            reannotate_kwargs["target_column"] = target_column
+        else:
+            reannotate_kwargs["decoy_sequence_column"] = decoy_sequence_column
+    else:
+        reannotate_kwargs = None
+
     result = infer(
         read_dataset(
             location,
@@ -163,8 +174,9 @@ def main(
         qvalue_column=qvalue_column,
         weight_column=weight_column,
         use_max_weight=use_max_weight,
-        reannotate=reannotate and fasta is not None,
+        reannotate=reannotate,
         fasta_uri=fasta,
+        reannotate_kwargs=reannotate_kwargs,
     )
 
     stop = _time()

@@ -15,8 +15,9 @@ def reannotate(
     peptide_column: Union[str, pl.Expr],
     fasta_uri: Optional[str] = None,
     fasta_bytes: Optional[bytes] = None,
-    reannotate_decoys: bool = False,
-    decoy_column: Union[str, pl.Expr] = None,t g
+    reannotate_decoys: bool = True,
+    target_column: Union[str, pl.Expr] = None,
+    decoy_sequence_column: Union[str, pl.Expr] = None,
 ) -> pl.LazyFrame:
     """
     Reannotate the peptides table with annotations from a FASTA file, read from a URI or bytes.
@@ -41,13 +42,24 @@ def reannotate(
         If ``True`` perform reannotation for all peptides. Otherwise, only target peptides will be reannotated,
         and decoy peptides will be included with their original annotations.
 
-        Default: ``False``
-
-        Note: when ``True`` the FASTA must contain decoy sequences! Any unannotated sequences will be dropped.
-    decoy_column : str | pl.Expr (optional)
+        Default: ``True``
+    target_column : str | pl.Expr (optional)
         The name of a column or an expression the specifies if a peptide is a decoy.
 
-        Required if ``reannoate_decoys == False``
+        Required if ``reannotate_decoys == False``
+    decoy_sequence_column : str | pl.Expr (optional)
+        The name of a column or an expression that specifies the sequence to be used for decoy peptides.
+        This allows reannotation of decoys using their corresponding target sequence, if this information is available;
+        this allows reannotation of decoys using a FASTA containing only target sequence.
+
+        After reannotation using this sequence, protein identifiers associated with decoys will be
+        prefixed with ``decoy_accession_prefix``.
+
+        Ignored if ``reannotate_decoys == False``
+    decoy_accession_prefix : str (optional)
+        A prefix that will be prepended to annotations of decoys.
+
+        Ignored if ``reannotate_decoys == False`` or ``decoy_sequence_column == None``
 
     Returns
     -------
@@ -61,16 +73,18 @@ def reannotate(
     ValueError
         If ``reannotate_decoys == False`` and ``decoy_column`` is not provided.
     """
-    n_rows = (
-        (
-            peptides_table
-            if isinstance(peptides_table, pl.LazyFrame)
-            else peptides_table.lazy()
-        )
-        .select(pl.len())
-        .collect()
-        .item()
+    peptides_table = (
+        peptides_table
+        if isinstance(peptides_table, pl.LazyFrame)
+        else peptides_table.lazy()
     )
+
+    if not reannotate_decoys and target_column is None:
+        raise ValueError(
+            "reannotate_decoys is False, but no target_column provided!"
+        )
+
+    n_rows = peptides_table.select(pl.len()).collect().item()
     _logger.info("Will reannotate %d rows", n_rows)
 
     peptides, sequence_expr = get_sequences(peptides_table, peptide_column)

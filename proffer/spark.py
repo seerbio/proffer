@@ -42,11 +42,26 @@ def infer_spark(
     out : polars.DataFrame
         For more information, see :py:func:`~proffer.infer.infer`.
     """
+    reannotate_kwargs = kwargs.pop("reannotate_kwargs", dict())
+
     tbl = scry_to_peptides(
         dataset,
         qvalue_threshold=qvalue_threshold,
         weight_column=kwargs.get("weight_column", None),
+        decoy_sequence_column=reannotate_kwargs.get(
+            "decoy_sequence_column", None
+        ),
     )
+
+    if kwargs.get("reannotate", False):
+        if (
+            reannotate_kwargs.get("reannotate_decoys", False)
+            or reannotate_kwargs.get("decoy_sequence_column", None) is not None
+        ):
+            assert (
+                dataset.target_column in tbl.columns
+            ), "Did not find target column in reduced dataset!"
+            reannotate_kwargs["target_column"] = dataset.target_column
 
     pldf = _pl.from_pandas(tbl.toPandas())
 
@@ -62,6 +77,7 @@ def infer_spark(
                     if (c := getattr(dataset, a, None)) is not None
                 },
             ),
+            reannotate_kwargs=reannotate_kwargs,
             **kwargs,
         ),
     )
@@ -70,7 +86,11 @@ def infer_spark(
 
 
 def scry_to_peptides(
-    ds: PsmDataset, *_, qvalue_threshold=None, weight_column=None
+    ds: PsmDataset,
+    *_,
+    qvalue_threshold=None,
+    weight_column=None,
+    decoy_sequence_column=None,
 ) -> _SparkFrame:
     """
     Reduce a ``wheely-mammoth`` dataset into a table of peptide and proteins
@@ -105,7 +125,7 @@ def scry_to_peptides(
     # List of (column name, ascending) pairs giving score/weight columns
     # These will be used for sorting to get one row per peptide, and
     # captured to pass to `infer()`
-    cols = [
+    score_cols = [
         # Sort first by weight (if given), as it will be preferred for grouping
         *((c, False) for c in [weight_column] if c is not None),
         *(
@@ -118,14 +138,22 @@ def scry_to_peptides(
     _data = _data.select(
         ds.peptides,
         ds.proteins,
-        *(c for c, _ in cols),
+        *(c for c, _ in score_cols),
+        ds.targets,
+        *(
+            c
+            for c in [
+                decoy_sequence_column,
+            ]
+            if c is not None
+        ),
     ).filter(ds.proteins.isNotNull() & (_fns.size(ds.proteins) > 0))
 
-    if cols:
+    if score_cols:
         _data = _data.sort(
             *(
                 _fns.col(c).asc() if asc else _fns.col(c).desc()
-                for c, asc in cols
+                for c, asc in score_cols
             )
         )
 
@@ -133,5 +161,7 @@ def scry_to_peptides(
         ds.peptides,
     ).agg(
         _fns.first(ds.protein_column).alias(ds.protein_column),
-        *(_fns.first(c).alias(c) for c, _ in cols),
+        *(_fns.first(c).alias(c) for c, _ in score_cols),
+        _fns.first(ds.targets),
+        *(_fns.first(c) for c in [decoy_sequence_column] if c is not None),
     )

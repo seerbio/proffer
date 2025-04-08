@@ -32,7 +32,7 @@ def test_reannotate_decoys(real_dataset, fasta_bytes):
     Test reannotation of peptide sequences
     """
     dataset = real_dataset.with_columns(
-        is_decoy=(pl.col("sequence").hash() % 3) == 0,
+        target=(pl.col("sequence").hash() % 3) == 0,
     )
 
     result = reannotate(
@@ -40,13 +40,13 @@ def test_reannotate_decoys(real_dataset, fasta_bytes):
         peptide_column="sequence",
         fasta_bytes=fasta_bytes,
         reannotate_decoys=False,
-        decoy_column="is_decoy",
+        target_column="target",
     )
 
     assert (
         result.explode("__protein_id")
         .filter(
-            ~pl.col("is_decoy"),
+            pl.col("target"),
             ~pl.col("__protein_id").str.starts_with(">reann_"),
         )
         .select(
@@ -60,7 +60,7 @@ def test_reannotate_decoys(real_dataset, fasta_bytes):
     assert (
         result.explode("__protein_id")
         .filter(
-            pl.col("is_decoy"),
+            ~pl.col("target"),
             pl.col("__protein_id").str.starts_with(">reann_"),
         )
         .select(
