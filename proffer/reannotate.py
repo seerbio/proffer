@@ -81,7 +81,7 @@ def reannotate(
         If ``reannotate_decoys == False`` and ``target_column`` is not provided.
     ValueError
         If ``reannotate_decoys == True`` and ``decoy_sequence_column is not None`` but
-        ``decoy_accession_prefix`` is not provided.
+        either ``target_column`` or ``decoy_accession_prefix`` is not provided.
     """
     assert not _, f"Got unexpected positional arguments {_}!"
 
@@ -94,6 +94,22 @@ def reannotate(
     if not reannotate_decoys and target_column is None:
         raise ValueError(
             "reannotate_decoys is False, but no target_column provided!"
+        )
+    if (
+        reannotate_decoys
+        and decoy_sequence_column is not None
+        and target_column is None
+    ):
+        raise ValueError(
+            "reannotate_decoys is True, but no target_column provided!"
+        )
+    if (
+        reannotate_decoys
+        and decoy_sequence_column is not None
+        and decoy_accession_prefix is None
+    ):
+        raise ValueError(
+            "reannotate_decoys is True, but no decoy_accession_prefix provided!"
         )
 
     n_rows = peptides_table.select(pl.len()).collect().item()
@@ -129,9 +145,13 @@ def reannotate(
         "__sequence",
         annotations,
         reannotate_decoys=reannotate_decoys,
-        target_column=target_column,
-        # decoy_accession_prefix=decoy_accession_prefix if reannotate_decoys and decoy_sequence_column is not None else None,
         protein_column=protein_column,
+        target_column=target_column,
+        decoy_accession_prefix=(
+            decoy_accession_prefix
+            if (reannotate_decoys and (decoy_sequence_column is not None))
+            else None
+        ),
     )
 
 
@@ -187,7 +207,9 @@ def _reannotate_with(
     annotations: Tuple[Iterable[Tuple[str, int]], Iterable],
     target_column: Optional[Union[str, pl.Expr]],
     reannotate_decoys: bool,
+    *_,
     protein_column: Optional[Union[str, pl.Expr]] = None,
+    decoy_accession_prefix: Optional[str] = None,
 ) -> pl.LazyFrame:
     """
     Reannotate the peptides table with the provided annotations.
@@ -216,16 +238,22 @@ def _reannotate_with(
     ValueError
         If ``reannotate_decoys == False`` and ``target_column`` is not provided.
     """
-    peptides = (
-        peptides_table.lazy()
-        if isinstance(peptides_table, pl.DataFrame)
-        else peptides_table
-    )
+    assert not _, f"Got unexpected positional arguments {_}!"
+
+    assert (
+        reannotate_decoys or protein_column is not None
+    ), "protein_column is required if reannotate_decoys is False!"
 
     assert (
         len(annotations[0]) > 0
     ), "No annotated peptides! Check your dataset!"
     assert len(annotations[1]) > 0, "No annotated proteins! Check your FASTA!"
+
+    peptides = (
+        peptides_table.lazy()
+        if isinstance(peptides_table, pl.DataFrame)
+        else peptides_table
+    )
 
     pep_ids_df = pl.from_records(
         annotations[0],
@@ -277,12 +305,31 @@ def _reannotate_with(
         )
         .with_columns(
             __protein_id=pl.when(
-                # _all_ of these must be true
-                ~pl.lit(reannotate_decoys),  # reannotate decoys is False
-                ~target_expr,  # row is a decoy
+                ~target_expr,  # peptide is a decoy
             )
-            .then(protein_column)  # todo: prefix!!!
-            .otherwise("__fasta_protein_id")
+            .then(
+                protein_column  # original (input) annotation
+                if not reannotate_decoys
+                else
+                # If given, prepend prefix
+                (
+                    pl.col("__fasta_protein_id").list.eval(
+                        # We use replacement with a capture group because lookbehind is not supported by Polars;
+                        # if we could use lookaround we could make a zero-width match at the insertion point.
+                        pl.element().str.replace(
+                            r"^(>?)",
+                            "${1}"
+                            + decoy_accession_prefix.replace(
+                                "$", "$$"
+                            ),  # must escape "$"
+                            literal=False,
+                        )
+                    )
+                    if decoy_accession_prefix is not None
+                    else "__fasta_protein_id"
+                )  # we should just use the reannotated IDs
+            )
+            .otherwise("__fasta_protein_id"),
         )
     )
 

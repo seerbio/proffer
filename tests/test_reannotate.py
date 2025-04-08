@@ -1,3 +1,5 @@
+import logging
+
 import polars as pl
 import pytest
 
@@ -38,6 +40,7 @@ def test_no_reannotate_decoys(real_dataset, fasta_bytes):
     result = reannotate(
         dataset,
         peptide_column="sequence",
+        protein_column="proteins",
         fasta_bytes=fasta_bytes,
         reannotate_decoys=False,
         target_column="target",
@@ -84,9 +87,21 @@ def test_reannotate_decoys_prefix(real_dataset, fasta_bytes):
         dataset,
         peptide_column="sequence",
         fasta_bytes=fasta_bytes,
+        target_column="target",
         reannotate_decoys=True,
         decoy_sequence_column="sequence",
         decoy_accession_prefix="DECOY_",
+    )
+
+    logging.debug(
+        result.explode("__protein_id")
+        .select(
+            "sequence",
+            "__sequence",
+            "target",
+            "__protein_id",
+        )
+        .collect()
     )
 
     assert (
@@ -258,7 +273,14 @@ def test_reannotate_missing_fasta(real_dataset):
 @pytest.fixture(
     params=[
         dict(reannotate_decoys=False),  # target_column is required
-        # dict(reannotate_decoys=True, decoy_sequence_column="sequence"),  # decoy_accession_prefix is required # TODO
+        dict(
+            reannotate_decoys=True, decoy_sequence_column="sequence"
+        ),  # decoy_accession_prefix is required # TODO
+        dict(
+            reannotate_decoys=True,
+            decoy_sequence_column="sequence",
+            decoy_accession_prefix="DECOY_",
+        ),  # target_column is required
     ]
 )
 def invalid_reannotate_kwargs(request):
