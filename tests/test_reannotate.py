@@ -72,6 +72,52 @@ def test_no_reannotate_decoys(real_dataset, fasta_bytes):
     ), "Some decoy peptides were reannotated!"
 
 
+def test_reannotate_decoys_prefix(real_dataset, fasta_bytes):
+    """
+    Test reannotation of peptide sequences
+    """
+    dataset = real_dataset.with_columns(
+        target=(pl.col("sequence").hash() % 3) == 0,
+    )
+
+    result = reannotate(
+        dataset,
+        peptide_column="sequence",
+        fasta_bytes=fasta_bytes,
+        reannotate_decoys=True,
+        decoy_sequence_column="sequence",
+        decoy_accession_prefix="DECOY_",
+    )
+
+    assert (
+        result.explode("__protein_id")
+        .filter(
+            pl.col("target"),
+            ~pl.col("__protein_id").str.starts_with(">reann_"),
+        )
+        .select(
+            pl.len(),
+        )
+        .collect()
+        .item()
+        == 0
+    ), "Some target peptides were not reannotated!"
+
+    assert (
+        result.explode("__protein_id")
+        .filter(
+            ~pl.col("target"),
+            ~pl.col("__protein_id").str.starts_with(">DECOY_reann_"),
+        )
+        .select(
+            pl.len(),
+        )
+        .collect()
+        .item()
+        == 0
+    ), "Some decoy peptides were reannotated with incorrect prefix!"
+
+
 @pytest.mark.parametrize(
     "sequence",
     [
@@ -125,6 +171,7 @@ def test_reannotate_mods(sequence):
     [
         "-.APEPTICEK.-",
         "K.ANOTHER.$",
+        "^.ANOTHER.P",
     ],
 )
 def test_reannotate_termini(sequence):
