@@ -583,15 +583,24 @@ def test_infer_reannotate_bytes(real_dataset, fasta_bytes, kwargs):
 @pytest.mark.parametrize(
     "kwargs",
     [
+        # Missing FASTA
         dict(reannotate=True),
     ],
 )
 def test_infer_invalid_reannotate(real_dataset, kwargs):
-    """
-    Test running inference end-to-end on a Polars frame.
-    """
     with pytest.raises(ValueError):
         infer(real_dataset, **kwargs)
+
+
+def test_infer_invalid_reannotate_kwargs(
+    real_dataset, invalid_reannotate_kwargs
+):
+    with pytest.raises(ValueError):
+        infer(
+            real_dataset,
+            reannotate=True,
+            reannotate_kwargs=invalid_reannotate_kwargs,
+        )
 
 
 @pytest.mark.parametrize(

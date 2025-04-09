@@ -55,7 +55,7 @@ def infer_spark(
 
     if kwargs.get("reannotate", False):
         if (
-            reannotate_kwargs.get("reannotate_decoys", False)
+            not reannotate_kwargs.get("reannotate_decoys", False)
             or reannotate_kwargs.get("decoy_sequence_column", None) is not None
         ):
             assert (
@@ -162,6 +162,6 @@ def scry_to_peptides(
     ).agg(
         _fns.first(ds.protein_column).alias(ds.protein_column),
         *(_fns.first(c).alias(c) for c, _ in score_cols),
-        _fns.first(ds.targets),
+        _fns.first(ds.targets).alias(ds.target_column),
         *(_fns.first(c) for c in [decoy_sequence_column] if c is not None),
     )

@@ -225,3 +225,28 @@ def benchmark_mock_edges(request) -> pl.DataFrame:
 @pytest.fixture
 def benchmark_mock_peptides(benchmark_mock_edges) -> pl.LazyFrame:
     return edges_to_peptides(benchmark_mock_edges)
+
+
+@pytest.fixture(
+    params=[
+        # target_column is required
+        dict(reannotate_decoys=False),
+        # decoy_accession_prefix is required # TODO
+        dict(
+            reannotate_decoys=True,
+            target_column="target",
+            decoy_sequence_column="sequence",
+        ),
+        # target_column is required
+        dict(
+            reannotate_decoys=True,
+            decoy_sequence_column="sequence",
+            decoy_accession_prefix="DECOY_",
+        ),
+    ]
+)
+def invalid_reannotate_kwargs(request):
+    """
+    Fixture providing multiple invalid sets of reannotate kwargs.
+    """
+    return request.param
