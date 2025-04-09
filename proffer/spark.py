@@ -163,5 +163,9 @@ def scry_to_peptides(
         _fns.first(ds.protein_column).alias(ds.protein_column),
         *(_fns.first(c).alias(c) for c, _ in score_cols),
         _fns.first(ds.targets).alias(ds.target_column),
-        *(_fns.first(c) for c in [decoy_sequence_column] if c is not None),
+        *(
+            _fns.first(c).alias(decoy_sequence_column)
+            for c in [decoy_sequence_column]
+            if c is not None
+        ),
     )
