@@ -97,6 +97,31 @@ __all__ = ["main"]
     help="The path or URI to a FASTA file to use for reannotation. If unspecified, reannotation is disabled.",
 )
 @click.option(
+    "--reannotate-decoys/--no-reannotate-decoys",
+    is_flag=True,
+    required=False,
+    default=True,
+    help="If decoys should be reannotated. Ignored if --no-reannotate is specified. Reannotation behavior can be controlled with the --decoy-sequence-column and --decoy-accession-prefix options.",
+)
+@click.option(
+    "--target-column",
+    required=False,
+    # default=None,
+    help="The name of a column giving target/decoy status. Required when --no-reannotate-decoys or --decoy-sequence-column is specified.",
+)
+@click.option(
+    "--decoy-sequence-column",
+    required=False,
+    # default=None,
+    help="The name of a column which will be used as the sequence for reannotating decoy peptides. When provided, the --decoy-accession-prefix option is required.",
+)
+@click.option(
+    "--decoy-accession-prefix",
+    required=False,
+    # default=None,
+    help="A prefix that will be prependend to protein identifiers for decoy peptides. Required when --decoy-sequence-column is specified.",
+)
+@click.option(
     "-o",
     "--output",
     required=False,
@@ -128,6 +153,10 @@ def main(
     use_max_weight,
     reannotate,
     fasta,
+    reannotate_decoys,
+    target_column,
+    decoy_sequence_column,
+    decoy_accession_prefix,
     output,
     verbose,
     quiet,
@@ -148,12 +177,12 @@ def main(
 
     reannotate = bool(reannotate) and (fasta is not None)
     if reannotate:
-        reannotate_kwargs = {}
-        reannotate_kwargs["reannotate_decoys"] = reannotate_decoys
-        if not reannotate_decoys:
-            reannotate_kwargs["target_column"] = target_column
-        else:
-            reannotate_kwargs["decoy_sequence_column"] = decoy_sequence_column
+        reannotate_kwargs = dict(
+            reannotate_decoys=reannotate_decoys,
+            target_column=target_column,
+            decoy_sequence_column=decoy_sequence_column,
+            decoy_accession_prefix=decoy_accession_prefix,
+        )
     else:
         reannotate_kwargs = None
 
