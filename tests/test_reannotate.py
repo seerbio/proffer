@@ -79,8 +79,61 @@ def test_reannotate_decoys_prefix(real_dataset, fasta_bytes):
     """
     Test reannotation of peptide sequences
     """
+
+    def mock_reverse_seq(seq):
+        """
+        Reverse the entire string, but with parenthesized or bracketed substrings preserved.
+        """
+        res = []
+
+        atom = []
+        for c in seq:
+            if c == "(" or c == "[":
+                atom.append(c)
+            elif c == ")" or c == "]":
+                atom.append(c)
+                res.append("".join(atom))
+                atom = []
+            elif atom:
+                atom.append(c)
+            else:
+                res.append(c)
+
+        return "".join(res[::-1])
+
+    assert mock_reverse_seq("APEPTIC[+57]EK") == "KE[+57]CITPEPA"
+
+    if not isinstance(real_dataset, pl.LazyFrame):
+        real_dataset = real_dataset.lazy()
+
     dataset = real_dataset.with_columns(
         target=(pl.col("sequence").hash() % 3) == 0,
+    ).with_columns(
+        orig_sequence="sequence",
+        sequence=pl.when("target")
+        .then("sequence")
+        .otherwise(
+            # Reverse decoy sequence
+            pl.col("sequence").map_elements(
+                mock_reverse_seq, return_dtype=pl.String
+            )
+        ),
+    )
+
+    logging.debug(
+        dataset.explode("proteins")
+        .select(
+            "sequence",
+            "orig_sequence",
+            "target",
+            "proteins",
+        )
+        .collect()
+    )
+
+    n_tgts = dataset.filter(pl.col("target")).select(pl.len()).collect().item()
+    n_decs = (
+        dataset.filter(~pl.col("target")).select(pl.len()).collect().item()
     )
 
     result = reannotate(
@@ -89,7 +142,7 @@ def test_reannotate_decoys_prefix(real_dataset, fasta_bytes):
         fasta_bytes=fasta_bytes,
         target_column="target",
         reannotate_decoys=True,
-        decoy_sequence_column="sequence",
+        decoy_sequence_column="orig_sequence",
         decoy_accession_prefix="DECOY_",
     )
 
@@ -97,12 +150,22 @@ def test_reannotate_decoys_prefix(real_dataset, fasta_bytes):
         result.explode("__protein_id")
         .select(
             "sequence",
+            "orig_sequence",
             "__sequence",
             "target",
             "__protein_id",
         )
         .collect()
     )
+
+    assert (
+        result.filter(pl.col("target")).select(pl.len()).collect().item()
+        == n_tgts
+    ), "Number of target peptides changed!"
+    assert (
+        result.filter(~pl.col("target")).select(pl.len()).collect().item()
+        == n_decs
+    ), "Number of decoy peptides changed!"
 
     assert (
         result.explode("__protein_id")
