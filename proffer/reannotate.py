@@ -115,7 +115,16 @@ def reannotate(
     n_rows = peptides_table.select(pl.len()).collect().item()
     _logger.info("Will reannotate %d rows", n_rows)
 
-    peptides, sequence_expr = get_sequences(peptides_table, peptide_column)
+    peptides, sequence_expr = get_sequences(
+        peptides_table,
+        (
+            peptide_column
+            if decoy_sequence_column is None
+            else pl.when(target_column)
+            .then(peptide_column)
+            .otherwise(decoy_sequence_column)
+        ),
+    )
 
     if fasta_uri is not None:
         try:
@@ -164,7 +173,7 @@ def get_sequences(
 
     Arguments
     ---------
-    peptides_table : Union[pl.DataFrame, pl.LazyFrame]
+    peptides_table : pl.DataFrame | pl.LazyFrame
         The table containing peptide sequences.
     peptide_column : str | pl.Expr
         The column name containing peptide sequences.
