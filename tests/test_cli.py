@@ -184,7 +184,8 @@ def test_cli_reannotate(input_file, fasta_path, reannotate_flags):
         [
             "--reannotate-decoys",
             "--decoy-sequence-column",
-            "peptide" "--decoy-accession-prefix",
+            "peptide",
+            "--decoy-accession-prefix",
             "DECOY_",
         ],
     ],

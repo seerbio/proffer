@@ -125,7 +125,7 @@ __all__ = ["main"]
     "--decoy-accession-prefix",
     required=False,
     default="DECOY_",
-    help="A prefix that will be prependend to protein identifiers for decoy peptides. (Default: DECOY_)",
+    help="A prefix that will be prepended to protein identifiers for decoy peptides. (Default: DECOY_)",
 )
 @click.option(
     "-o",
