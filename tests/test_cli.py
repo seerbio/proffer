@@ -32,6 +32,7 @@ def input_file(tmpdir_factory, percolator_output_file):
     "args",
     [
         [],
+        ["--no-reannotate"],
         *[
             ["--heuristic", heur]
             for heur in ["len", "nsp", "errprob", "qvalue"]
@@ -108,7 +109,31 @@ def test_cli_output(input_file, tmp_path):
     }
 
 
-def test_cli_reannotate(input_file, fasta_path):
+@pytest.mark.parametrize(
+    "reannotate_flags",
+    [
+        [],
+        ["--reannotate-decoys"],
+        ["--no-reannoate-decoys", "--target_column", "target"],
+        # will use default prefix
+        [
+            "--reannotate-decoys",
+            "--target_column",
+            "target",
+            "--decoy-sequence-column",
+            "peptide",
+        ],
+        [
+            "--reannotate-decoys",
+            "--target_column",
+            "target",
+            "--decoy-sequence-column",
+            "peptide" "--decoy-accession-prefix",
+            "XXX_",
+        ],
+    ],
+)
+def test_cli_reannotate(input_file, fasta_path, reannotate_flags):
     cmd = [
         "proffer",
         str(input_file),
@@ -120,8 +145,10 @@ def test_cli_reannotate(input_file, fasta_path):
         "q-value",
         "--errprob-column",
         "posterior_error_prob",
+        "--reannotate",
         "--fasta",
-        fasta_path,
+        str(fasta_path),
+        *reannotate_flags,
     ]
 
     result = subprocess.run(
@@ -141,3 +168,48 @@ def test_cli_reannotate(input_file, fasta_path):
         assert "peptide" in d
         assert "protein_group" in d
         assert "proteotypic" in d
+
+
+@pytest.mark.parametrize(
+    "reannotate_flags",
+    [
+        # invalid w/o target col!
+        ["--no-reannotate-decoys"],
+        # invalid w/o target col!
+        [
+            "--reannotate-decoys",
+            "--decoy-sequence-column",
+            "peptide" "--decoy-accession-prefix",
+            "DECOY_",
+        ],
+    ],
+)
+def test_cli_reannotate_invalid(input_file, fasta_path, reannotate_flags):
+    cmd = [
+        "proffer",
+        str(input_file),
+        "--format",
+        "tsv",
+        "--qvalue-threshold",
+        "0.01",
+        "--qvalue-column",
+        "q-value",
+        "--errprob-column",
+        "posterior_error_prob",
+        "--reannotate",
+        "--fasta",
+        str(fasta_path),
+        *reannotate_flags,
+    ]
+
+    result = subprocess.run(
+        cmd,
+        check=False,
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+    )
+
+    _logger.warning("%s", result.stderr.decode())
+
+    with pytest.raises(subprocess.CalledProcessError):
+        result.check_returncode()

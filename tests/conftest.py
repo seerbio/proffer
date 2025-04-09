@@ -231,7 +231,7 @@ def benchmark_mock_peptides(benchmark_mock_edges) -> pl.LazyFrame:
     params=[
         # target_column is required
         dict(reannotate_decoys=False),
-        # decoy_accession_prefix is required # TODO
+        # decoy_accession_prefix is required
         dict(
             reannotate_decoys=True,
             target_column="target",
