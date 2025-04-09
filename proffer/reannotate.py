@@ -83,7 +83,8 @@ def reannotate(
         If ``reannotate_decoys == True`` and ``decoy_sequence_column is not None`` but
         either ``target_column`` or ``decoy_accession_prefix`` is not provided.
     """
-    assert not _, f"Got unexpected positional arguments {_}!"
+    if _:
+        raise TypeError("Got unexpected positional arguments: %s", _)
 
     peptides_table = (
         peptides_table
@@ -101,7 +102,7 @@ def reannotate(
         and target_column is None
     ):
         raise ValueError(
-            "reannotate_decoys is True, but no target_column provided!"
+            "decoy_sequence_column was specified, but no target_column provided!"
         )
     if (
         reannotate_decoys
@@ -156,11 +157,7 @@ def reannotate(
         reannotate_decoys=reannotate_decoys,
         protein_column=protein_column,
         target_column=target_column,
-        decoy_accession_prefix=(
-            decoy_accession_prefix
-            if (reannotate_decoys and (decoy_sequence_column is not None))
-            else None
-        ),
+        decoy_accession_prefix=decoy_accession_prefix,
     )
 
 
@@ -247,7 +244,8 @@ def _reannotate_with(
     ValueError
         If ``reannotate_decoys == False`` and ``target_column`` is not provided.
     """
-    assert not _, f"Got unexpected positional arguments {_}!"
+    if _:
+        raise TypeError("Got unexpected positional arguments: %s", _)
 
     assert (
         reannotate_decoys or protein_column is not None
