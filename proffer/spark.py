@@ -135,6 +135,13 @@ def scry_to_peptides(
         ),
     ]
 
+    if decoy_sequence_column == ds.peptide_column:
+        _logger.debug(
+            "Ignoring decoy_sequence_column; it is the same as the dataset's peptide_column! (%s)",
+            ds.peptide_column,
+        )
+        decoy_sequence_column = None
+
     _data = _data.select(
         ds.peptides,
         ds.proteins,
@@ -156,6 +163,18 @@ def scry_to_peptides(
                 for c, asc in score_cols
             )
         )
+
+    all_cols = [
+        ds.peptide_column,
+        ds.protein_column,
+        *(c for c, _ in score_cols),
+        ds.target_column,
+        *(c for c in [decoy_sequence_column] if c is not None),
+    ]
+
+    assert len(all_cols) == len(
+        set(all_cols)
+    ), f"Duplicate columns in aggregated peptides table: {all_cols}"
 
     return _data.groupBy(
         ds.peptides,
