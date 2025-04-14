@@ -73,6 +73,9 @@ def assert_valid_grouping(result, *_, n_peps=None, peptides=None):
 
 def assert_valid_grouping_table(result, peptides=None):
     assert isinstance(result, pl.DataFrame)
+
+    result = result.drop("all_proteins", strict=False)
+
     assert result.schema == dict(
         peptide=pl.String,
         protein_group=pl.List(pl.String),
@@ -520,7 +523,7 @@ def test_infer_reannotate(real_dataset, fasta_path, kwargs):
     for c in ["protein_group", "all_proteins"]:
         assert (
             res.select(
-                pl.col("protein_group").explode(),
+                pl.col(c).explode(),
             )
             .unique()
             .filter(
@@ -571,7 +574,7 @@ def test_infer_reannotate_bytes(real_dataset, fasta_bytes, kwargs):
     for c in ["protein_group", "all_proteins"]:
         assert (
             res.select(
-                pl.col("protein_group").explode(),
+                pl.col(c).explode(),
             )
             .unique()
             .filter(

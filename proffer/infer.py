@@ -169,12 +169,30 @@ def infer(
         use_max_weight=use_max_weight,
     )
 
-    return peptides_group_frame(
+    res = peptides_group_frame(
         res,
         prots,
         peps,
         ptyp,
     )
+
+    if reannotate:
+        res = (
+            res.lazy()
+            .join(
+                peptides_table.select(
+                    peptide_column,
+                    all_proteins=protein_column,
+                ).unique(),
+                left_on="peptide",
+                right_on=peptide_column,
+                how="left",
+                validate="m:1",
+            )
+            .collect()
+        )
+
+    return res
 
 
 def get_heuristic(
