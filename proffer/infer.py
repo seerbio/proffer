@@ -97,6 +97,10 @@ def infer(
         - ``peptide``: Column containing peptide identifiers
         - ``protein_group``: Column containing lists of protein identifiers, specifying each peptide's group
         - ``proteotypic``: Column with boolean proteotypicity for each peptide
+
+        Additionally, when ``reannotate=True``, the following columns are added:
+
+        - ``all_proteins`: Column containing a list of all protein identifiers associated with each peptide
     """
     if weight_column is not None:
         weights_expr = (
@@ -132,14 +136,15 @@ def infer(
                 weights_expr.alias("__weight"),
             )
         )
-        peptide_column = "__peptide"
+        _peptide_column = "__peptide"
     else:
         _data = peptides_table
+        _peptide_column = peptide_column
 
     # Convert the graph to a matrix
     mat, peps, prots = _build_sparse_graph(
         _data,
-        peptide_column=peptide_column,
+        peptide_column=_peptide_column,
         protein_column=protein_column,
     )
     _logger.debug(
@@ -165,12 +170,30 @@ def infer(
         use_max_weight=use_max_weight,
     )
 
-    return peptides_group_frame(
+    res = peptides_group_frame(
         res,
         prots,
         peps,
         ptyp,
     )
+
+    if reannotate:
+        res = (
+            res.lazy()
+            .join(
+                _data.select(
+                    peptide_column,
+                    all_proteins=protein_column,
+                ).unique(),
+                left_on="peptide",
+                right_on=peptide_column,
+                how="left",
+                validate="m:1",
+            )
+            .collect()
+        )
+
+    return res
 
 
 def get_heuristic(

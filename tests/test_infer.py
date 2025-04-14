@@ -73,6 +73,9 @@ def assert_valid_grouping(result, *_, n_peps=None, peptides=None):
 
 def assert_valid_grouping_table(result, peptides=None):
     assert isinstance(result, pl.DataFrame)
+
+    result = result.drop("all_proteins", strict=False)
+
     assert result.schema == dict(
         peptide=pl.String,
         protein_group=pl.List(pl.String),
@@ -485,6 +488,21 @@ def test_infer_end_to_end(dataset, kwargs):
 
 
 @pytest.mark.parametrize(
+    "heuristic_kwargs",
+    [
+        dict(),
+        dict(
+            heuristic="qvalue",
+            qvalue_column="qvalue",
+        ),
+        dict(
+            heuristic="nsp",
+            errprob_column="errprob",
+        ),
+        dict(weight_column=1 - pl.col("qvalue").log1p()),
+    ],
+)
+@pytest.mark.parametrize(
     "kwargs",
     [
         dict(),
@@ -492,13 +510,21 @@ def test_infer_end_to_end(dataset, kwargs):
         dict(protein_column=pl.col("proteins")),
     ],
 )
-def test_infer_reannotate(real_dataset, fasta_path, kwargs):
+def test_infer_reannotate(real_dataset, fasta_path, heuristic_kwargs, kwargs):
     """
     Test that we can reannotate with a fasta stored as bytes.
     """
-    reference_res = infer(real_dataset, reannotate=False, **kwargs)
+    reference_res = infer(
+        real_dataset, reannotate=False, **heuristic_kwargs, **kwargs
+    )
 
-    res = infer(real_dataset, reannotate=True, fasta_uri=fasta_path, **kwargs)
+    res = infer(
+        real_dataset,
+        reannotate=True,
+        fasta_uri=fasta_path,
+        **heuristic_kwargs,
+        **kwargs,
+    )
 
     if isinstance(real_dataset, pl.LazyFrame):
         real_dataset = real_dataset.collect()
@@ -517,18 +543,19 @@ def test_infer_reannotate(real_dataset, fasta_path, kwargs):
     ), "Got different number of rows with reannotation!"
     # assert res.select(pl.col("protein_group").list.join(";").n_unique()).item() == reference_res.select(pl.col("protein_group").list.join(";").n_unique()).item(), "Got different number of protein groups with reannotation!"
 
-    assert (
-        res.select(
-            pl.col("protein_group").explode(),
-        )
-        .unique()
-        .filter(
-            ~pl.col("protein_group").str.starts_with(">reann_"),
-        )
-        .to_series()
-        .len()
-        == 0
-    )
+    for c in ["protein_group", "all_proteins"]:
+        assert (
+            res.select(
+                pl.col(c).explode(),
+            )
+            .unique()
+            .filter(
+                ~pl.col(c).str.starts_with(">reann_"),
+            )
+            .to_series()
+            .len()
+            == 0
+        ), f"Found not-reannotated protein ID in {c}!"
 
 
 @pytest.mark.parametrize(
@@ -566,18 +593,19 @@ def test_infer_reannotate_bytes(real_dataset, fasta_bytes, kwargs):
     ), "Got different number of rows with reannotation!"
     # assert res.select(pl.col("protein_group").list.join(";").n_unique()).item() == reference_res.select(pl.col("protein_group").list.join(";").n_unique()).item(), "Got different number of protein groups with reannotation!"
 
-    assert (
-        res.select(
-            pl.col("protein_group").explode(),
-        )
-        .unique()
-        .filter(
-            ~pl.col("protein_group").str.starts_with(">reann_"),
-        )
-        .to_series()
-        .len()
-        == 0
-    )
+    for c in ["protein_group", "all_proteins"]:
+        assert (
+            res.select(
+                pl.col(c).explode(),
+            )
+            .unique()
+            .filter(
+                ~pl.col(c).str.starts_with(">reann_"),
+            )
+            .to_series()
+            .len()
+            == 0
+        ), f"Found not-reannotated protein ID in {c}!"
 
 
 @pytest.mark.parametrize(
