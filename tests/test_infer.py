@@ -531,9 +531,8 @@ def test_infer_reannotate(real_dataset, fasta_path, kwargs):
             )
             .to_series()
             .len()
-            == 0,
-            f"Found not-reannotated protein ID in {c}!",
-        )
+            == 0
+        ), f"Found not-reannotated protein ID in {c}!"
 
 
 @pytest.mark.parametrize(
@@ -582,9 +581,8 @@ def test_infer_reannotate_bytes(real_dataset, fasta_bytes, kwargs):
             )
             .to_series()
             .len()
-            == 0,
-            f"Found not-reannotated protein ID in {c}!",
-        )
+            == 0
+        ), f"Found not-reannotated protein ID in {c}!"
 
 
 @pytest.mark.parametrize(
