@@ -136,14 +136,15 @@ def infer(
                 weights_expr.alias("__weight"),
             )
         )
-        peptide_column = "__peptide"
+        _peptide_column = "__peptide"
     else:
         _data = peptides_table
+        _peptide_column = peptide_column
 
     # Convert the graph to a matrix
     mat, peps, prots = _build_sparse_graph(
         _data,
-        peptide_column=peptide_column,
+        peptide_column=_peptide_column,
         protein_column=protein_column,
     )
     _logger.debug(
@@ -180,7 +181,7 @@ def infer(
         res = (
             res.lazy()
             .join(
-                peptides_table.select(
+                _data.select(
                     peptide_column,
                     all_proteins=protein_column,
                 ).unique(),
