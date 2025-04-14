@@ -488,6 +488,21 @@ def test_infer_end_to_end(dataset, kwargs):
 
 
 @pytest.mark.parametrize(
+    "heuristic_kwargs",
+    [
+        dict(),
+        dict(
+            heuristic="qvalue",
+            qvalue_column="qvalue",
+        ),
+        dict(
+            heuristic="nsp",
+            errprob_column="errprob",
+        ),
+        dict(weight_column=1 - pl.col("qvalue").log1p()),
+    ],
+)
+@pytest.mark.parametrize(
     "kwargs",
     [
         dict(),
@@ -495,13 +510,21 @@ def test_infer_end_to_end(dataset, kwargs):
         dict(protein_column=pl.col("proteins")),
     ],
 )
-def test_infer_reannotate(real_dataset, fasta_path, kwargs):
+def test_infer_reannotate(real_dataset, fasta_path, heuristic_kwargs, kwargs):
     """
     Test that we can reannotate with a fasta stored as bytes.
     """
-    reference_res = infer(real_dataset, reannotate=False, **kwargs)
+    reference_res = infer(
+        real_dataset, reannotate=False, **heuristic_kwargs, **kwargs
+    )
 
-    res = infer(real_dataset, reannotate=True, fasta_uri=fasta_path, **kwargs)
+    res = infer(
+        real_dataset,
+        reannotate=True,
+        fasta_uri=fasta_path,
+        **heuristic_kwargs,
+        **kwargs,
+    )
 
     if isinstance(real_dataset, pl.LazyFrame):
         real_dataset = real_dataset.collect()
