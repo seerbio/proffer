@@ -13,8 +13,14 @@ _logger = logging.getLogger(__name__)
 def reannotate(
     peptides_table: Union[pl.DataFrame, pl.LazyFrame],
     peptide_column: Union[str, pl.Expr],
+    *_,
+    protein_column: Union[str, pl.Expr] = None,
     fasta_uri: Optional[str] = None,
     fasta_bytes: Optional[bytes] = None,
+    reannotate_decoys: bool = True,
+    target_column: Union[str, pl.Expr] = None,
+    decoy_sequence_column: Union[str, pl.Expr] = None,
+    decoy_accession_prefix: Optional[str] = None,
 ) -> pl.LazyFrame:
     """
     Reannotate the peptides table with annotations from a FASTA file, read from a URI or bytes.
@@ -23,41 +29,103 @@ def reannotate(
     strings in parentheses (``()``) or square brackets (``[]``), and terminal information (leading/trailing
     residue (or ``-``) separated by a dot (``.``)), which will be removed before inference.
 
+    Any unannotated peptides will be dropped from the resulting frame.
+
     Arguments
     ---------
     peptides_table : Union[pl.DataFrame, pl.LazyFrame]
         The table containing peptide sequences.
     peptide_column : str | pl.Expr
         The column name containing peptide sequences.
+    protein_column : str | pl.Expr, optional
+        The column name or ``Expr`` giving protein accessions for each peptide.
+
+        Required only if ``reannotate_decoys`` is false.
     fasta_uri : Optional[str]
         The URI of the FASTA file.
     fasta_bytes : Optional[bytes]
         The bytes of the FASTA file.
+    reannotate_decoys : bool (optional)
+        If ``True`` perform reannotation for all peptides. Otherwise, only target peptides will be reannotated,
+        and decoy peptides will be included with their original annotations.
+
+        Default: ``True``
+    target_column : str | pl.Expr (optional)
+        The name of a column or an expression the specifies if a peptide is a decoy.
+
+        Required if ``reannotate_decoys == False``
+    decoy_sequence_column : str | pl.Expr (optional)
+        The name of a column or an expression that specifies the sequence to be used for decoy peptides.
+        This allows reannotation of decoys using their corresponding target sequence, if this information is available;
+        this allows reannotation of decoys using a FASTA containing only target sequence.
+
+        After reannotation using this sequence, protein identifiers associated with decoys will be
+        prefixed with ``decoy_accession_prefix``.
+
+        Ignored if ``reannotate_decoys == False``
+    decoy_accession_prefix : str (optional)
+        A prefix that will be prepended to annotations of decoys.
+
+        Required if ``reannotate_decoys == True`` and ``decoy_sequence_column`` is provided, otherwise ignored.
 
     Returns
     -------
-
     out : pl.LazyFrame
         The reannotated peptides table
 
     Raises
     ------
     ValueError
-        If neither fasta_uri nor fasta_bytes is provided.
+        If neither ``fasta_uri`` nor ``fasta_bytes`` is provided.
+    ValueError
+        If ``reannotate_decoys == False`` and ``target_column`` is not provided.
+    ValueError
+        If ``reannotate_decoys == True`` and ``decoy_sequence_column is not None`` but
+        either ``target_column`` or ``decoy_accession_prefix`` is not provided.
     """
-    n_rows = (
-        (
-            peptides_table
-            if isinstance(peptides_table, pl.LazyFrame)
-            else peptides_table.lazy()
-        )
-        .select(pl.len())
-        .collect()
-        .item()
+    if _:
+        raise TypeError("Got unexpected positional arguments: %s", _)
+
+    peptides_table = (
+        peptides_table
+        if isinstance(peptides_table, pl.LazyFrame)
+        else peptides_table.lazy()
     )
+
+    if not reannotate_decoys and target_column is None:
+        raise ValueError(
+            "reannotate_decoys is False, but no target_column provided!"
+        )
+    if (
+        reannotate_decoys
+        and decoy_sequence_column is not None
+        and target_column is None
+    ):
+        raise ValueError(
+            "decoy_sequence_column was specified, but no target_column provided!"
+        )
+    if (
+        reannotate_decoys
+        and decoy_sequence_column is not None
+        and decoy_accession_prefix is None
+    ):
+        raise ValueError(
+            "reannotate_decoys is True, but no decoy_accession_prefix provided!"
+        )
+
+    n_rows = peptides_table.select(pl.len()).collect().item()
     _logger.info("Will reannotate %d rows", n_rows)
 
-    peptides, sequence_expr = get_sequences(peptides_table, peptide_column)
+    peptides, sequence_expr = get_sequences(
+        peptides_table,
+        (
+            peptide_column
+            if decoy_sequence_column is None
+            else pl.when(target_column)
+            .then(peptide_column)
+            .otherwise(decoy_sequence_column)
+        ),
+    )
 
     if fasta_uri is not None:
         try:
@@ -86,6 +154,10 @@ def reannotate(
         ),
         "__sequence",
         annotations,
+        reannotate_decoys=reannotate_decoys,
+        protein_column=protein_column,
+        target_column=target_column,
+        decoy_accession_prefix=decoy_accession_prefix,
     )
 
 
@@ -98,7 +170,7 @@ def get_sequences(
 
     Arguments
     ---------
-    peptides_table : Union[pl.DataFrame, pl.LazyFrame]
+    peptides_table : pl.DataFrame | pl.LazyFrame
         The table containing peptide sequences.
     peptide_column : str | pl.Expr
         The column name containing peptide sequences.
@@ -139,29 +211,56 @@ def _reannotate_with(
     peptides_table: Union[pl.DataFrame, pl.LazyFrame],
     sequence_column: str,
     annotations: Tuple[Iterable[Tuple[str, int]], Iterable],
+    target_column: Optional[Union[str, pl.Expr]],
+    reannotate_decoys: bool,
+    *_,
+    protein_column: Optional[Union[str, pl.Expr]] = None,
+    decoy_accession_prefix: Optional[str] = None,
 ) -> pl.LazyFrame:
     """
     Reannotate the peptides table with the provided annotations.
 
-    Args:
-        peptides_table : Union[pl.DataFrame, pl.LazyFrame]
-            The table containing peptide sequences.
-        peptide_column : str
-            The column name containing peptide sequences.
-        annotations : dict
-            The annotations to apply to the peptides table.
+    Arguments
+    ---------
 
-    Returns:
-        pl.DataFrame: The reannotated peptides table.
+    peptides_table : Union[pl.DataFrame, pl.LazyFrame]
+        The table containing peptide sequences.
+    sequence_column : str
+        The column name containing peptide sequences.
+    annotations : dict
+        The annotations to apply to the peptides table.
+    reannotate_decoys : bool
+        Whether decoys should be reannotated or not.
+    protein_column : Union[str, pl.Expr] (optional)
+        Required if ``reannotate_decoys == False``, to determine the original decoy annotations to be preserved.
+
+    Returns
+    -------
+    out : pl.DataFrame
+        The reannotated peptides table.
+
+    Raises
+    ------
+    ValueError
+        If ``reannotate_decoys == False`` and ``target_column`` is not provided.
     """
+    if _:
+        raise TypeError("Got unexpected positional arguments: %s", _)
+
+    assert (
+        reannotate_decoys or protein_column is not None
+    ), "protein_column is required if reannotate_decoys is False!"
+
+    assert (
+        len(annotations[0]) > 0
+    ), "No annotated peptides! Check your dataset!"
+    assert len(annotations[1]) > 0, "No annotated proteins! Check your FASTA!"
+
     peptides = (
         peptides_table.lazy()
         if isinstance(peptides_table, pl.DataFrame)
         else peptides_table
     )
-
-    assert len(annotations[0]) > 0, "No annoated peptides! Check your dataset!"
-    assert len(annotations[1]) > 0, "No annotated proteins! Check your FASTA!"
 
     pep_ids_df = pl.from_records(
         annotations[0],
@@ -173,26 +272,72 @@ def _reannotate_with(
         pl.from_records(
             [(p.header, pep) for p in annotations[1] for pep in p.peptides],
             orient="row",
-            schema=[("__protein_id", pl.String), ("__peptide_id", pl.Int64)],
+            schema=[
+                ("__fasta_protein_id", pl.String),
+                ("__peptide_id", pl.Int64),
+            ],
         )
         .group_by("__peptide_id")
-        .agg("__protein_id")
+        .agg("__fasta_protein_id")
     )
 
     assert (
         len(annotations_df) > 0
     ), "No annotated edges! Did you provide the correct FASTA?"
 
-    result = peptides.join(
-        pep_ids_df.lazy(),
-        on=sequence_column,
-        how="left",
-        validate="m:1",  # join keys should be unique in pep_ids_df
-    ).join(
-        annotations_df.lazy(),
-        on="__peptide_id",
-        how="inner",
-        validate="m:1",  # join keys should be unique in annotations_df
+    target_expr: pl.Expr
+    if isinstance(target_column, pl.Expr):
+        target_expr = target_column
+    elif target_column is None:
+        if not reannotate_decoys:
+            raise ValueError(
+                "reannotate_decoys is False, but no target_column provided!"
+            )
+        target_expr = pl.lit(True)  # disable decoy handling
+    else:
+        target_expr = pl.col(target_column)
+
+    result = (
+        peptides.join(
+            pep_ids_df.lazy(),
+            on=sequence_column,
+            how="left",
+            validate="m:1",  # join keys should be unique in pep_ids_df
+        )
+        .join(
+            annotations_df.lazy(),
+            on="__peptide_id",
+            how="inner",
+            validate="m:1",  # join keys should be unique in annotations_df
+        )
+        .with_columns(
+            __protein_id=pl.when(
+                ~target_expr,  # peptide is a decoy
+            )
+            .then(
+                protein_column  # original (input) annotation
+                if not reannotate_decoys
+                else
+                # If given, prepend prefix
+                (
+                    pl.col("__fasta_protein_id").list.eval(
+                        # We use replacement with a capture group because lookbehind is not supported by Polars;
+                        # if we could use lookaround we could make a zero-width match at the insertion point.
+                        pl.element().str.replace(
+                            r"^(>?)",
+                            "${1}"
+                            + decoy_accession_prefix.replace(
+                                "$", "$$"
+                            ),  # must escape "$"
+                            literal=False,
+                        )
+                    )
+                    if decoy_accession_prefix is not None
+                    else "__fasta_protein_id"
+                )  # we should just use the reannotated IDs
+            )
+            .otherwise("__fasta_protein_id"),
+        )
     )
 
     n_annot = result.select(pl.len()).collect().item()

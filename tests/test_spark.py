@@ -41,7 +41,9 @@ def spark_session(request):
 
 
 @pytest.fixture(params=[True, False])
-def spark_dataset(request, spark_session, dataset):
+def spark_dataset(request, spark_session, real_dataset):
+    dataset = real_dataset
+
     if isinstance(dataset, pl.LazyFrame):
         pytest.skip("Skipping lazy test dataset")
 
@@ -106,19 +108,60 @@ def spark_dataset(request, spark_session, dataset):
     [
         dict(),
         dict(qvalue_threshold=0.01),
+        dict(reannotate=True),
+        dict(reannotate=True, reannotate_kwargs=dict(reannotate_decoys=False)),
+        dict(
+            reannotate=True,
+            reannotate_kwargs=dict(
+                reannotate_decoys=True,
+                decoy_sequence_column="sequence",
+                decoy_accession_prefix="DECOY_",
+            ),
+        ),
     ],
 )
-def test_infer_spark(spark_dataset, heuristic, kwargs):
+def test_infer_spark(spark_dataset, heuristic, fasta_bytes, kwargs):
     if (getattr(spark_dataset, "errprob_column", None) is None) and (
         heuristic in {"nsp", "errprob"}
     ):
         pytest.skip(f"Can't apply heuristic {heuristic} on this dataset")
+
     if getattr(spark_dataset, "qvalue_column", None) is None:
         if heuristic in {"qvalue"}:
             pytest.skip(f"Can't apply heuristic {heuristic} on this dataset")
+
         if "qvalue_threshold" in kwargs:
             pytest.skip("Can't test thresholding on this dataset")
+
+    if kwargs.get("reannotate", False):
+        kwargs["fasta_bytes"] = fasta_bytes
 
     result = infer_spark(spark_dataset, **kwargs)
 
     assert_valid_grouping_table(result)
+
+
+def test_infer_spark_reannotate(spark_dataset, fasta_bytes):
+    result = infer_spark(
+        spark_dataset, reannotate=True, fasta_bytes=fasta_bytes
+    )
+
+    assert_valid_grouping_table(result)
+
+
+def test_infer_spark_invalid_reannotate_kwargs(
+    spark_dataset, fasta_bytes, invalid_reannotate_kwargs
+):
+    if "target_column" not in invalid_reannotate_kwargs and (
+        not invalid_reannotate_kwargs["reannotate_decoys"]
+        or "decoy_sequence_column" in invalid_reannotate_kwargs
+    ):
+        pytest.skip("infer_spark provides target column")
+
+    with pytest.raises(ValueError):
+        infer_spark(
+            spark_dataset,
+            reannotate=True,
+            fasta_bytes=fasta_bytes,
+            reannotate_kwargs=invalid_reannotate_kwargs,
+        )

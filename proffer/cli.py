@@ -97,6 +97,37 @@ __all__ = ["main"]
     help="The path or URI to a FASTA file to use for reannotation. If unspecified, reannotation is disabled.",
 )
 @click.option(
+    "--reannotate-decoys/--no-reannotate-decoys",
+    is_flag=True,
+    required=False,
+    default=True,
+    help="If decoys should be reannotated. Ignored if --no-reannotate is specified. Reannotation behavior can be controlled with the --decoy-sequence-column and --decoy-accession-prefix options.",
+)
+@click.option(
+    "--target-column",
+    required=False,
+    default=None,
+    help="The name of a column giving target/decoy status. You must specify --target-column or --decoy-column when --no-reannotate-decoys or --decoy-sequence-column is specified.",
+)
+@click.option(
+    "--decoy-column",
+    required=False,
+    default=None,
+    help="The name of a column giving target/decoy status. You must specify --target-column or --decoy-column when --no-reannotate-decoys or --decoy-sequence-column is specified.",
+)
+@click.option(
+    "--decoy-sequence-column",
+    required=False,
+    default=None,
+    help="The name of a column which will be used as the sequence for reannotating decoy peptides.",
+)
+@click.option(
+    "--decoy-accession-prefix",
+    required=False,
+    default="DECOY_",
+    help="A prefix that will be prepended to protein identifiers for decoy peptides. (Default: DECOY_)",
+)
+@click.option(
     "-o",
     "--output",
     required=False,
@@ -128,6 +159,11 @@ def main(
     use_max_weight,
     reannotate,
     fasta,
+    reannotate_decoys,
+    target_column,
+    decoy_column,
+    decoy_sequence_column,
+    decoy_accession_prefix,
     output,
     verbose,
     quiet,
@@ -146,6 +182,29 @@ def main(
 
     start = _time()
 
+    reannotate = bool(reannotate) and (fasta is not None)
+    if not reannotate:
+        reannotate_kwargs = None
+    else:
+        reannotate_kwargs = dict(
+            reannotate_decoys=reannotate_decoys,
+            decoy_sequence_column=decoy_sequence_column,
+            decoy_accession_prefix=decoy_accession_prefix,
+        )
+
+        if target_column is not None and decoy_column is not None:
+            raise ValueError(
+                "Cannot specify both target_column and decoy_column!"
+            )
+        elif target_column is not None:
+            reannotate_kwargs["target_column"] = _pl.col(target_column).cast(
+                _pl.Boolean
+            )
+        elif decoy_column is not None:
+            reannotate_kwargs["target_column"] = ~_pl.col(decoy_column).cast(
+                _pl.Boolean
+            )
+
     result = infer(
         read_dataset(
             location,
@@ -163,8 +222,9 @@ def main(
         qvalue_column=qvalue_column,
         weight_column=weight_column,
         use_max_weight=use_max_weight,
-        reannotate=reannotate and fasta is not None,
+        reannotate=reannotate,
         fasta_uri=fasta,
+        reannotate_kwargs=reannotate_kwargs,
     )
 
     stop = _time()

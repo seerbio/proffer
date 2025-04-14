@@ -46,6 +46,7 @@ def infer(
     reannotate: _Optional[bool] = False,
     fasta_uri: _Optional[str] = None,
     fasta_bytes: _Optional[bytes] = None,
+    reannotate_kwargs: _Optional[dict] = None,
 ) -> _pl.DataFrame:
     """
     Perform inference on a table of peptides
@@ -84,6 +85,9 @@ def infer(
         A URI (as understood by ``fspec``) or a local file path of a FASTA file . Ignored when ``reannotate=False``.
     fasta_bytes : bytes, optional
         Python ``bytes`` of a FASTA file. Ignored when ``reannotate=False`` or `fasta_uri` is specified.
+    reannotate_kwargs : dict, optional
+        Additional keyword arguments to pass to :py:func:`proffer.reannotate.reannotate`.
+        Ignored when ``reannotate=False``.
 
     Returns
     -------
@@ -111,8 +115,10 @@ def infer(
         peptides_table = _reannotate(
             peptides_table,
             peptide_column,
+            protein_column=protein_column,
             fasta_uri=fasta_uri,
             fasta_bytes=fasta_bytes,
+            **(reannotate_kwargs or {}),
         )
         protein_column = "__protein_id"
 
