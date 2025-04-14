@@ -97,6 +97,10 @@ def infer(
         - ``peptide``: Column containing peptide identifiers
         - ``protein_group``: Column containing lists of protein identifiers, specifying each peptide's group
         - ``proteotypic``: Column with boolean proteotypicity for each peptide
+
+        Additionally, when ``reannotate=True``, the following columns are added:
+
+        - ``all_proteins`: Column containing a list of all protein identifiers associated with each peptide
     """
     if weight_column is not None:
         weights_expr = (

@@ -173,6 +173,7 @@ def test_cli_reannotate(input_file, fasta_path, reannotate_flags):
         assert "peptide" in d
         assert "protein_group" in d
         assert "proteotypic" in d
+        assert "all_proteins" in d
 
 
 @pytest.mark.parametrize(

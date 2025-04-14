@@ -517,18 +517,20 @@ def test_infer_reannotate(real_dataset, fasta_path, kwargs):
     ), "Got different number of rows with reannotation!"
     # assert res.select(pl.col("protein_group").list.join(";").n_unique()).item() == reference_res.select(pl.col("protein_group").list.join(";").n_unique()).item(), "Got different number of protein groups with reannotation!"
 
-    assert (
-        res.select(
-            pl.col("protein_group").explode(),
+    for c in ["protein_group", "all_proteins"]:
+        assert (
+            res.select(
+                pl.col("protein_group").explode(),
+            )
+            .unique()
+            .filter(
+                ~pl.col(c).str.starts_with(">reann_"),
+            )
+            .to_series()
+            .len()
+            == 0,
+            f"Found not-reannotated protein ID in {c}!",
         )
-        .unique()
-        .filter(
-            ~pl.col("protein_group").str.starts_with(">reann_"),
-        )
-        .to_series()
-        .len()
-        == 0
-    )
 
 
 @pytest.mark.parametrize(
@@ -566,18 +568,20 @@ def test_infer_reannotate_bytes(real_dataset, fasta_bytes, kwargs):
     ), "Got different number of rows with reannotation!"
     # assert res.select(pl.col("protein_group").list.join(";").n_unique()).item() == reference_res.select(pl.col("protein_group").list.join(";").n_unique()).item(), "Got different number of protein groups with reannotation!"
 
-    assert (
-        res.select(
-            pl.col("protein_group").explode(),
+    for c in ["protein_group", "all_proteins"]:
+        assert (
+            res.select(
+                pl.col("protein_group").explode(),
+            )
+            .unique()
+            .filter(
+                ~pl.col(c).str.starts_with(">reann_"),
+            )
+            .to_series()
+            .len()
+            == 0,
+            f"Found not-reannotated protein ID in {c}!",
         )
-        .unique()
-        .filter(
-            ~pl.col("protein_group").str.starts_with(">reann_"),
-        )
-        .to_series()
-        .len()
-        == 0
-    )
 
 
 @pytest.mark.parametrize(
