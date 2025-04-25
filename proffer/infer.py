@@ -47,6 +47,7 @@ def infer(
     fasta_uri: _Optional[str] = None,
     fasta_bytes: _Optional[bytes] = None,
     reannotate_kwargs: _Optional[dict] = None,
+    parallel_kwargs: _Optional[dict] = None,
 ) -> _pl.DataFrame:
     """
     Perform inference on a table of peptides
@@ -88,6 +89,9 @@ def infer(
     reannotate_kwargs : dict, optional
         Additional keyword arguments to pass to :py:func:`proffer.reannotate.reannotate`.
         Ignored when ``reannotate=False``.
+    parallel_kwargs : dict, optional
+        Keyword arguments passed to :py:func:`joblib.Parallel`. This can be used to control the number of
+        threads used for parallel inference across connected components of the graph.
 
     Returns
     -------
@@ -168,6 +172,7 @@ def infer(
         mat,
         weights,
         use_max_weight=use_max_weight,
+        parallel_kwargs=parallel_kwargs,
     )
 
     res = peptides_group_frame(
@@ -326,16 +331,18 @@ def infer_sparse_conncomp(
 
     Parameters
     ----------
-    matrix :
+    matrix : sparray
         sparse array encoding peptides as rows and proteins as columns
-    weights :
+    weights : numpy.ndarray, optional
         array of peptide weights. If unspecified or ``None``, use equal weights for all peptides.
-    use_max_weight :
+    use_max_weight : boolean
         If ``True``, protein weight will be computed as the maximum peptide weight.
         If ``False``, the sum of weights will be used, allowing for slightly faster matrix operations.
-    infer_form :
+    infer_form : ("csr", "csc"), optional
         Convert each component to the named form before inference. If ``None``, no conversion is done.
         This parameter is a tuning option that should not be specified for normal uses.
+    parallel_kwargs : dict, optional
+        Keyword arguments passed to :py:func:`joblib.Parallel`.
 
     Returns
     -------
