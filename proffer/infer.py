@@ -568,7 +568,9 @@ def compute_proteotypicity(
     out : numpy.ndarray
         Boolean array giving roteotypicity for each peptide
     """
-    _logger = _logging.getLogger(compute_proteotypicity.__name__)
+    _logger = _logging.getLogger(
+        ".".join([__name__, compute_proteotypicity.__name__])
+    )
 
     n_peps, n_prots = mat.shape
     n_grps = len(assignment)
