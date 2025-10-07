@@ -76,7 +76,7 @@ def assert_valid_grouping_table(result, peptides=None):
 
     result = result.drop("all_proteins", strict=False)
 
-    assert result.schema == dict(
+    assert dict(result.schema) == dict(
         peptide=pl.String,
         protein_group=pl.List(pl.String),
         proteotypic=pl.Boolean,
