@@ -39,7 +39,7 @@ def test_edges_to_peptides(kwargs):
         **kwargs,
     )
 
-    assert res.collect_schema() == {
+    assert dict(res.collect_schema()) == {
         "sequence": pl.String,
         "proteins": pl.List(pl.String),
     }
