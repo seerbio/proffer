@@ -102,7 +102,7 @@ def test_cli_output(input_file, tmp_path):
 
     res_tbl = pl.scan_parquet(output)
 
-    assert res_tbl.collect_schema() == {
+    assert dict(res_tbl.collect_schema()) == {
         "peptide": pl.String,
         "protein_group": pl.List(pl.String),
         "proteotypic": pl.Boolean,
