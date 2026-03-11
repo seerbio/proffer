@@ -135,6 +135,7 @@ __all__ = ["main"]
 )
 @click.option(
     "--reannotate-require-termini",
+    type=click.IntRange(0, 2),
     required=False,
     default=None,
     help="The number of required enzymatic termini for peptide-protein connections when reannotating. Ignored unless --reannotate-enzyme-pattern is specified. (Default: 2)",
