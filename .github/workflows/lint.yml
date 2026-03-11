@@ -19,7 +19,7 @@ jobs:
       - name: mypy
         uses: tsuyoshicho/action-mypy@v3.9.3
         with:
-          target: scry/
+          target: proffer/
           reporter: github-pr-check
           level: error
           tool_name: mypy
