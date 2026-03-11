@@ -128,6 +128,18 @@ __all__ = ["main"]
     help="A prefix that will be prepended to protein identifiers for decoy peptides. (Default: DECOY_)",
 )
 @click.option(
+    "--reannotate-enzyme-pattern",
+    required=False,
+    default=None,
+    help="A regular expression pattern that will give a zero-width match at enzymatic cleavage sites.",
+)
+@click.option(
+    "--reannotate-require-termini",
+    required=False,
+    default=None,
+    help="The number of required enzymatic termini for peptide-protein connections when reannotating. Ignored unless --reannotate-enzyme-pattern is specified. (Default: 2)",
+)
+@click.option(
     "-o",
     "--output",
     required=False,
@@ -164,6 +176,8 @@ def main(
     decoy_column,
     decoy_sequence_column,
     decoy_accession_prefix,
+    reannotate_enzyme_pattern,
+    reannotate_require_termini,
     output,
     verbose,
     quiet,
@@ -190,6 +204,8 @@ def main(
             reannotate_decoys=reannotate_decoys,
             decoy_sequence_column=decoy_sequence_column,
             decoy_accession_prefix=decoy_accession_prefix,
+            enzyme_patt=reannotate_enzyme_pattern,
+            require_termini=reannotate_require_termini,
         )
 
         if target_column is not None and decoy_column is not None:
