@@ -132,6 +132,14 @@ def test_cli_output(input_file, tmp_path):
             "--decoy-accession-prefix",
             "XXX_",
         ],
+        [
+            "--reannotate-enzyme-pattern",
+            r"(?<=[KR])(?!P)",
+        ],
+        [
+            "--reannotate-require-termini",
+            "1",
+        ],
     ],
 )
 def test_cli_reannotate(input_file, fasta_path, reannotate_flags):
@@ -188,6 +196,16 @@ def test_cli_reannotate(input_file, fasta_path, reannotate_flags):
             "peptide",
             "--decoy-accession-prefix",
             "DECOY_",
+        ],
+        # invalid regex!
+        [
+            "--reannotate-enzyme-pattern",
+            "(?<invalid)",
+        ],
+        # invalid number of termini!
+        [
+            "--reannotate-require-termini",
+            "3",
         ],
     ],
 )

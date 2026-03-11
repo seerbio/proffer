@@ -343,3 +343,81 @@ def test_reannotate_invalid_kwargs(
             fasta_bytes=fasta_bytes,
             **invalid_reannotate_kwargs,
         )
+
+
+def test_reannotate_filter_termini():
+    """
+    Test reannotating a peptide with terminus filtering
+    """
+
+    fasta_bytes = b">prot1\nVATVSLPRAPEPTIDEKANOTHERPEPTIDER\n"
+
+    peptides = pl.from_records(
+        [
+            ("VATVSLPR",),
+            ("APEPTIDEK",),
+            ("ANOTHER",),
+            ("PEPTIDER",),
+        ],
+        orient="row",
+        schema=("sequence",),
+    )
+
+    result = reannotate(
+        peptides,
+        peptide_column="sequence",
+        fasta_bytes=fasta_bytes,
+        enzyme_patt=r"(?<=[KR])(?!P)",
+    )
+
+    assert set(
+        result.select(pl.col("__protein_id").explode())
+        .unique()
+        .collect()
+        .to_series()
+    ) == {">prot1"}
+
+    assert set(result.select("sequence").unique().collect().to_series()) == {
+        "VATVSLPR",
+        "APEPTIDEK",
+    }
+
+
+def test_reannotate_filter_termini_semi():
+    """
+    Test reannotating a peptide with terminus filtering
+    """
+
+    fasta_bytes = b">prot1\nVATVSLPRAPEPTIDEANOTHERPEPTIDER\n"
+
+    peptides = pl.from_records(
+        [
+            ("VATVSLPR",),
+            ("ANOTHER",),
+            ("APEPTIDE",),
+            ("PEPTIDER",),
+        ],
+        orient="row",
+        schema=("sequence",),
+    )
+
+    result = reannotate(
+        peptides,
+        peptide_column="sequence",
+        fasta_bytes=fasta_bytes,
+        enzyme_patt=r"(?<=[KR])(?!P)",
+        require_termini=1,
+    )
+
+    assert set(
+        result.select(pl.col("__protein_id").explode())
+        .unique()
+        .collect()
+        .to_series()
+    ) == {">prot1"}
+
+    assert set(result.select("sequence").unique().collect().to_series()) == {
+        "VATVSLPR",
+        "APEPTIDE",
+        "PEPTIDER",
+    }
