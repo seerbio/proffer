@@ -21,6 +21,8 @@ def reannotate(
     target_column: Union[str, pl.Expr] = None,
     decoy_sequence_column: Union[str, pl.Expr] = None,
     decoy_accession_prefix: Optional[str] = None,
+    enzyme_patt: Optional[str] = None,
+    require_termini: Optional[int] = None,
 ) -> pl.LazyFrame:
     """
     Reannotate the peptides table with annotations from a FASTA file, read from a URI or bytes.
@@ -44,7 +46,7 @@ def reannotate(
     fasta_uri : Optional[str]
         The URI of the FASTA file.
     fasta_bytes : Optional[bytes]
-        The bytes of the FASTA file.
+        The bytes of the FASTA file. Ignored if `fasta_uri` is given.
     reannotate_decoys : bool (optional)
         If ``True`` perform reannotation for all peptides. Otherwise, only target peptides will be reannotated,
         and decoy peptides will be included with their original annotations.
@@ -67,6 +69,18 @@ def reannotate(
         A prefix that will be prepended to annotations of decoys.
 
         Required if ``reannotate_decoys == True`` and ``decoy_sequence_column`` is provided, otherwise ignored.
+    enzyme_patt: str
+        A RegEx string that will give a zero-width match at enzymatic cleavages (optional).
+
+        Examples:
+        - Strict Trypsin: ``r"(?<=[KR])(?!P)"``
+        - Trypsin(/P): ``r"(?<=[KR])"``
+        - Strict Trypsin, allowing N-term met. excision: ``r"(?<=[KR])(?!P)|(?<=^M)"``
+    require_termini: int
+        An integer in ``[0, 2]``, defining the required number of enzymatic matches for a peptide-
+        protein connection to be reported. Ignored when ``enzyme_patt`` is ``None``. When ``0``,
+        behavior is identical to ``enzyme_patt = None``, and ``enzyme_patt`` is ignored.
+        Default: 2
 
     Returns
     -------
@@ -142,7 +156,12 @@ def reannotate(
             fasta_bytes = _Path(fasta_uri).read_bytes()
 
     if fasta_bytes is not None:
-        annotations = annotate_fasta_bytes(peptides, fasta_bytes)
+        annotations = annotate_fasta_bytes(
+            peptides,
+            fasta_bytes,
+            enzyme_patt=enzyme_patt,
+            require_termini=require_termini,
+        )
     else:
         raise ValueError(
             "You must specify a fasta_uri or fasta_bytes when reannotate=True!"
