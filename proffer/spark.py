@@ -44,7 +44,7 @@ def infer_spark(
     """
     reannotate_kwargs = kwargs.pop("reannotate_kwargs", dict())
 
-    tbl = scry_to_peptides(
+    tbl = wheely_to_peptides(
         dataset,
         qvalue_threshold=qvalue_threshold,
         weight_column=kwargs.get("weight_column", None),
@@ -85,7 +85,7 @@ def infer_spark(
     return res
 
 
-def scry_to_peptides(
+def wheely_to_peptides(
     ds: PsmDataset,
     *_,
     qvalue_threshold=None,

@@ -73,16 +73,16 @@ options see :py:func:`proffer.infer() <proffer.infer.infer>` or run:
 
    python -c 'import proffer; help(proffer.infer)'
 
-Usage with Scry
----------------
+Usage with Fulcrum Pipeline
+---------------------------
 
 Utilities for working with Spark-based datasets can be found in
 :py:mod:`proffer.spark`. These use interfaces from
 `wheely-mammoth <https://github.com/seerbio/wheely-mammoth>`_
-(compatible with `Scry <https://github.com/seerbio/scry>`_) to
+(compatible with `Fulcrum Pipeline™ <https://github.com/seerbio/fulcrum>`_) to
 efficiently read peptide and protein information and compute inference.
 
-For typical use cases, it will be easiest to employ a pre-built Scry
+For typical use cases, it will be easiest to employ a pre-built Fulcrum
 workflow that uses Proffer for inference, rather than call these
 utilities directly.
 
