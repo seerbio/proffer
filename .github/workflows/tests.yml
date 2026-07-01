@@ -13,11 +13,10 @@ on:
 
 jobs:
   build:
-    runs-on: [self-hosted, aws-master, X64]
-    #    runs-on: ${{ matrix.os }}
-    #    strategy:
-    #      matrix:
-    #        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
     - uses: actions/checkout@v2
@@ -27,10 +26,6 @@ jobs:
         python-version: "3.10"
     - name: Install dependencies
       run: |
-        pip config unset global.index-url || true  # Ensure we don't have old CodeArtifact creds in pip config
-        python -m pip install --upgrade pip
-        pip install flake8 wheel 'awscli>=1.18.83'
-        aws codeartifact login --tool pip --repository seer_ds --domain seer --domain-owner 718843040700 --region us-west-2
         pip install .[dev]  # dev for testing
     - name: Lint with flake8
       run: |
