@@ -26,7 +26,7 @@ jobs:
         python-version: "3.10"
     - name: Install dependencies
       run: |
-        pip install .[dev]  # dev for testing
+        pip install flake8 wheel .[dev]  # dev for testing
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
