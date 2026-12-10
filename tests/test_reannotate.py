@@ -298,8 +298,8 @@ def test_reannotate_noexist():
 
     peptides = pl.from_records(
         [
-            ("APEPTIDEK"),
-            ("AMEMTIDEK"),
+            ("APEPTIDEK",),
+            ("AMEMTIDEK",),
         ],
         orient="row",
         schema=("sequence",),
