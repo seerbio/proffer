@@ -136,7 +136,7 @@ def test_infer_spark(spark_dataset, heuristic, fasta_bytes, kwargs):
     if kwargs.get("reannotate", False):
         kwargs["fasta_bytes"] = fasta_bytes
 
-    result = infer_spark(spark_dataset, **kwargs)
+    result = infer_spark(spark_dataset, heuristic=heuristic, **kwargs)
 
     assert_valid_grouping_table(result)
 
