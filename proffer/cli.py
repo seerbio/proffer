@@ -16,11 +16,9 @@ _logger = logging.getLogger(__name__)
 __all__ = ["main"]
 
 
-@click.command(
-    help="""
+@click.command(help="""
     Perform protein inference on peptide identification results
-    """
-)
+    """)
 @click.argument(
     "location",
 )
