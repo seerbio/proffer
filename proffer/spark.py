@@ -48,6 +48,7 @@ def infer_spark(
         dataset,
         qvalue_threshold=qvalue_threshold,
         weight_column=kwargs.get("weight_column", None),
+        heuristic=kwargs.get("heuristic", None),
         decoy_sequence_column=reannotate_kwargs.get(
             "decoy_sequence_column", None
         ),
@@ -90,6 +91,7 @@ def wheely_to_peptides(
     *_,
     qvalue_threshold=None,
     weight_column=None,
+    heuristic=None,
     decoy_sequence_column=None,
 ) -> _SparkFrame:
     """
@@ -122,18 +124,16 @@ def wheely_to_peptides(
             _spark_types.StringType(), False
         ), "Dataset does not have list-valued protein ID column!"
 
-    # List of (column name, ascending) pairs giving score/weight columns
-    # These will be used for sorting to get one row per peptide, and
-    # captured to pass to `infer()`
-    score_cols = [
-        # Sort first by weight (if given), as it will be preferred for grouping
-        *((c, False) for c in [weight_column] if c is not None),
-        *(
-            (c, True)
-            for a in ["qvalue_column", "errprob_column"]
-            if (c := getattr(ds, a, None)) is not None
-        ),
-    ]
+    if weight_column is not None:
+        score_col, score_agg = weight_column, _fns.max
+    elif heuristic == "qvalue":
+        score_col, score_agg = getattr(ds, "qvalue_column", None), _fns.min
+    elif heuristic in ("errprob", "nsp"):
+        score_col, score_agg = getattr(ds, "errprob_column", None), _fns.min
+    else:
+        score_col, score_agg = None, None
+
+    score_cols = [score_col] if score_col is not None else []
 
     if decoy_sequence_column == ds.peptide_column:
         _logger.debug(
@@ -145,7 +145,7 @@ def wheely_to_peptides(
     _data = _data.select(
         ds.peptides,
         ds.proteins,
-        *(c for c, _ in score_cols),
+        *score_cols,
         ds.targets,
         *(
             c
@@ -156,18 +156,10 @@ def wheely_to_peptides(
         ),
     ).filter(ds.proteins.isNotNull() & (_fns.size(ds.proteins) > 0))
 
-    if score_cols:
-        _data = _data.sort(
-            *(
-                _fns.col(c).asc() if asc else _fns.col(c).desc()
-                for c, asc in score_cols
-            )
-        )
-
     all_cols = [
         ds.peptide_column,
         ds.protein_column,
-        *(c for c, _ in score_cols),
+        *score_cols,
         ds.target_column,
         *(c for c in [decoy_sequence_column] if c is not None),
     ]
@@ -179,8 +171,9 @@ def wheely_to_peptides(
     return _data.groupBy(
         ds.peptides,
     ).agg(
+        # These are invariant within a peptide group.
         _fns.first(ds.protein_column).alias(ds.protein_column),
-        *(_fns.first(c).alias(c) for c, _ in score_cols),
+        *(score_agg(score_col).alias(score_col) for score_col in score_cols),
         _fns.first(ds.targets).alias(ds.target_column),
         *(
             _fns.first(c).alias(decoy_sequence_column)
