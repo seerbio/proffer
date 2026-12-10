@@ -41,7 +41,7 @@ def read_dataset(
     reader = getattr(_pl, f"scan_{format}")
 
     df: _pl.LazyFrame
-    with fs.open(location, "r") as f:
+    with fs.open(location, "rb") as f:
         df = reader(f, **kwargs)
 
     schema = df.collect_schema()
