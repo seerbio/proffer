@@ -217,7 +217,7 @@ def test_reannotate_mods(sequence):
 
     peptides = pl.from_records(
         [
-            (sequence),
+            (sequence,),
         ],
         orient="row",
         schema=("sequence",),
@@ -261,7 +261,7 @@ def test_reannotate_termini(sequence):
 
     peptides = pl.from_records(
         [
-            (sequence),
+            (sequence,),
         ],
         orient="row",
         schema=("sequence",),
@@ -298,8 +298,8 @@ def test_reannotate_noexist():
 
     peptides = pl.from_records(
         [
-            ("APEPTIDEK"),
-            ("AMEMTIDEK"),
+            ("APEPTIDEK",),
+            ("AMEMTIDEK",),
         ],
         orient="row",
         schema=("sequence",),
