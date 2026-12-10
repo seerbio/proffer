@@ -90,7 +90,7 @@ def write_result(result, location=None):
         The location to write the results to. If unspecified or ``None``, write to stdout.
     """
     if location is None:
-        result.write_json(_stdout)
+        result.write_json(_stdout.buffer)
         return
 
     with get_filesystem(location).open(location, "w") as f:
