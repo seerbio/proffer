@@ -65,7 +65,14 @@ def fasta_bytes(fasta_path) -> bytes:
 def real_precursors() -> pl.LazyFrame:
     return (
         pl.scan_parquet("data/precursors.parquet")
-        .sort("precursor-qvalue", descending=False)
+        .with_row_index("_source_row")
+        .sort(
+            [
+                "precursor-qvalue",
+                "_source_row",
+            ],
+            descending=False,
+        )
         .select(
             sequence="PeptideStringWithMods",
             proteins="proteins",
