@@ -11,6 +11,7 @@ import pytest
 from wheely.mammoth import *
 
 from proffer.spark import *
+from proffer.spark import wheely_to_peptides
 
 from .test_infer import assert_valid_grouping_table
 
@@ -139,6 +140,73 @@ def test_infer_spark(spark_dataset, heuristic, fasta_bytes, kwargs):
     result = infer_spark(spark_dataset, heuristic=heuristic, **kwargs)
 
     assert_valid_grouping_table(result)
+
+
+def test_wheely_to_peptides_reduces_scores(spark_session, real_precursors):
+    peptide = (
+        real_precursors.group_by("sequence")
+        .agg(
+            pl.col("qvalue").n_unique().alias("n_qvalues"),
+            pl.col("errprob").n_unique().alias("n_errprobs"),
+        )
+        .filter((pl.col("n_qvalues") > 1) & (pl.col("n_errprobs") > 1))
+        .select("sequence")
+        .collect()
+        .item(0, 0)
+    )
+    peptide_data = real_precursors.filter(
+        pl.col("sequence") == peptide
+    ).collect()
+    pandas_df = peptide_data.with_columns(
+        proteins=pl.col("proteins").list.join(";")
+    ).to_pandas(use_pyarrow_extension_array=True)
+    spark_df = spark_session.createDataFrame(pandas_df).withColumn(
+        "target", fns.lit(True)
+    )
+    dataset = ConfidenceDataset(
+        spark_df,
+        target_column="target",
+        spectrum_columns=[],
+        score_columns=[],
+        peptide_column="sequence",
+        protein_column="proteins",
+        protein_delim=";",
+        qvalue_column="qvalue",
+        errprob_column="errprob",
+    )
+
+    for heuristic, score_column, aggregation in [
+        ("qvalue", "qvalue", "min"),
+        ("errprob", "errprob", "min"),
+        ("nsp", "errprob", "min"),
+        # An explicit weight overrides the heuristic and uses max aggregation.
+        ("len", "errprob", "max"),
+    ]:
+        # Put the non-selected value first so replacing min/max with first() fails.
+        order = (
+            fns.col(score_column).desc()
+            if aggregation == "min"
+            else fns.col(score_column).asc()
+        )
+        data = (
+            dataset.data.filter(fns.col(dataset.peptide_column) == peptide)
+            .coalesce(1)
+            .sortWithinPartitions(order)
+        )
+        reduced = wheely_to_peptides(
+            dataset.with_data(data),
+            heuristic=heuristic,
+            weight_column=score_column if aggregation == "max" else None,
+        )
+        actual = (
+            reduced.filter(fns.col(dataset.peptide_column) == peptide)
+            .select(score_column)
+            .first()[0]
+        )
+        aggregate = fns.min if aggregation == "min" else fns.max
+        expected = data.agg(aggregate(score_column)).first()[0]
+
+        assert actual == expected, (heuristic, score_column, aggregation)
 
 
 def test_infer_spark_reannotate(spark_dataset, fasta_bytes):
