@@ -35,4 +35,17 @@ jobs:
         flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
     - name: Test with pytest
       run: |
+        export JAVA_HOME="${JAVA_HOME_17_X64}"
         pytest
+      if: runner.os == 'Linux'
+    - name: Test with pytest (Windows)
+      run: |
+        $env:JAVA_HOME = $env:JAVA_HOME_17_X64
+        pytest
+      shell: pwsh
+      if: runner.os == 'Windows'
+    - name: Test with pytest (macOS)
+      run: |
+        export JAVA_HOME="${JAVA_HOME_17_arm64}"
+        pytest
+      if: runner.os == 'macOS'
