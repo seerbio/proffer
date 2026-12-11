@@ -145,23 +145,29 @@ def test_infer_spark(spark_dataset, heuristic, fasta_bytes, kwargs):
 def test_wheely_to_peptides_reduces_scores(spark_session, real_precursors):
     peptide = (
         real_precursors.group_by("sequence")
-        .agg(
-            pl.col("qvalue").n_unique().alias("n_qvalues"),
-            pl.col("errprob").n_unique().alias("n_errprobs"),
-        )
-        .filter((pl.col("n_qvalues") > 1) & (pl.col("n_errprobs") > 1))
+        .len()
+        .filter(pl.col("len") > 1)
+        .sort("sequence")
         .select("sequence")
         .collect()
         .item(0, 0)
     )
-    peptide_data = real_precursors.filter(
-        pl.col("sequence") == peptide
-    ).collect()
+    peptide_data = (
+        real_precursors.filter(pl.col("sequence") == peptide).collect().head(2)
+    )
+    # Make the heuristic optima disagree: qvalue-first selection keeps the
+    # first row, although the second row has the better error probability.
+    peptide_data = peptide_data.with_columns(
+        pl.Series("qvalue", [0.01, 0.02]),
+        pl.Series("errprob", [0.1, 0.01]),
+    )
     pandas_df = peptide_data.with_columns(
         proteins=pl.col("proteins").list.join(";")
     ).to_pandas(use_pyarrow_extension_array=True)
-    spark_df = spark_session.createDataFrame(pandas_df).withColumn(
-        "target", fns.lit(True)
+    spark_df = (
+        spark_session.createDataFrame(pandas_df)
+        .withColumn("target", fns.lit(True))
+        .withColumn("custom_weight", -fns.col("errprob"))
     )
     dataset = ConfidenceDataset(
         spark_df,
@@ -179,8 +185,8 @@ def test_wheely_to_peptides_reduces_scores(spark_session, real_precursors):
         ("qvalue", "qvalue", "min"),
         ("errprob", "errprob", "min"),
         ("nsp", "errprob", "min"),
-        # An explicit weight overrides the heuristic and uses max aggregation.
-        ("len", "errprob", "max"),
+        # A distinct explicit weight overrides the heuristic and uses max.
+        ("len", "custom_weight", "max"),
     ]:
         # Put the non-selected value first so replacing min/max with first() fails.
         order = (
