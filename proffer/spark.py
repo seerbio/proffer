@@ -64,7 +64,10 @@ def infer_spark(
             ), "Did not find target column in reduced dataset!"
             reannotate_kwargs["target_column"] = dataset.target_column
 
-    pldf = _pl.from_pandas(tbl.toPandas())
+    try:
+        pldf = _pl.from_arrow(tbl._collect_as_arrow())
+    except Exception:
+        pldf = _pl.from_pandas(tbl.toPandas())
 
     res = _infer(
         pldf,
@@ -112,13 +115,12 @@ def wheely_to_peptides(
         _data = ds.data
 
     protein_data_type = ds.data.schema[ds.protein_column].dataType
+    split_after_agg = False
     if protein_data_type == _spark_types.StringType():
         assert (
             ds.protein_delim is not None
         ), "Dataset has no protein_delim, but protein ID column is string-valued!"
-        _data = _data.withColumn(
-            ds.protein_column, _fns.split(ds.protein_column, ds.protein_delim)
-        )
+        split_after_agg = True
     else:
         assert protein_data_type == _spark_types.ArrayType(
             _spark_types.StringType(), False
@@ -154,7 +156,15 @@ def wheely_to_peptides(
             ]
             if c is not None
         ),
-    ).filter(ds.proteins.isNotNull() & (_fns.size(ds.proteins) > 0))
+    )
+    if split_after_agg:
+        _data = _data.filter(
+            ds.proteins.isNotNull() & (_fns.length(ds.proteins) > 0)
+        )
+    else:
+        _data = _data.filter(
+            ds.proteins.isNotNull() & (_fns.size(ds.proteins) > 0)
+        )
 
     all_cols = [
         ds.peptide_column,
@@ -168,7 +178,7 @@ def wheely_to_peptides(
         set(all_cols)
     ), f"Duplicate columns in aggregated peptides table: {all_cols}"
 
-    return _data.groupBy(
+    agg_df = _data.groupBy(
         ds.peptides,
     ).agg(
         # These are invariant within a peptide group.
@@ -181,3 +191,9 @@ def wheely_to_peptides(
             if c is not None
         ),
     )
+    if split_after_agg:
+        agg_df = agg_df.withColumn(
+            ds.protein_column, _fns.split(ds.protein_column, ds.protein_delim)
+        ).filter(_fns.size(ds.proteins) > 0)
+
+    return agg_df

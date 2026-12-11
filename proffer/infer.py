@@ -13,7 +13,7 @@ from typing import (
 )
 
 from joblib import Parallel, delayed
-from numba import njit as _njit
+from numba import njit as _njit, prange as _prange
 import numpy as _np
 import numpy as np
 import polars as _pl
@@ -378,9 +378,18 @@ def infer_sparse_conncomp(
         col_splits = np.zeros(n_comp + 1, dtype=np.int64)
         np.cumsum(np.bincount(col_labels, minlength=n_comp), out=col_splits[1:])
 
-        n_grps, gp_splits, gp_arr, pep_splits, pep_arr, ptyp = (
+        comp_work = (row_splits[1:] - row_splits[:-1]) * (
+            col_splits[1:] - col_splits[:-1]
+        )
+        if np.any(row_splits[1:] == row_splits[:-1]) or np.any(
+            col_splits[1:] == col_splits[:-1]
+        ):
+            raise ValueError("Connected component had no peptides or proteins!")
+        comp_order = np.argsort(-comp_work, kind="stable")
+
+        comp_n_grps, pep_local_grp, prot_local_grp, ptyp = (
             _solve_all_components_csr(
-                n_comp,
+                comp_order,
                 row_order,
                 row_splits,
                 col_order,
@@ -389,6 +398,18 @@ def infer_sparse_conncomp(
                 csr_mat.indices.astype(np.int64, copy=False),
                 weights,
                 bool(use_max_weight),
+            )
+        )
+        n_grps, gp_splits, gp_arr, pep_splits, pep_arr = (
+            _pack_component_groups(
+                n_comp,
+                comp_n_grps,
+                row_order,
+                row_splits,
+                col_order,
+                col_splits,
+                pep_local_grp,
+                prot_local_grp,
             )
         )
         result = [
@@ -454,9 +475,9 @@ def infer_sparse_conncomp(
     return result, proteotypicity
 
 
-@_njit
+@_njit(nogil=True, parallel=True)
 def _solve_all_components_csr(
-    n_comp: int,
+    comp_order: np.ndarray,
     row_order: np.ndarray,
     row_splits: np.ndarray,
     col_order: np.ndarray,
@@ -466,48 +487,34 @@ def _solve_all_components_csr(
     weights: np.ndarray,
     use_max_weight: bool,
 ):
+    n_comp = len(comp_order)
     n_peps = len(weights)
     n_prots = len(col_order)
-    inv_col = np.empty(n_prots, dtype=np.int64)
     ptyp = np.zeros(n_peps, dtype=np.bool_)
-    grp_of_pep = np.empty(n_peps, dtype=np.int64)
-    grp_prot_splits = np.zeros(n_peps + 1, dtype=np.int64)
-    grp_prots = np.empty(n_prots, dtype=np.int64)
-    grp_pep_splits = np.zeros(n_peps + 1, dtype=np.int64)
-    grp_peps = np.empty(n_peps, dtype=np.int64)
-    n_groups = 0
-    gp_pos = 0
-    pp_pos = 0
+    comp_n_grps = np.zeros(n_comp, dtype=np.int64)
+    pep_local_grp = np.empty(n_peps, dtype=np.int64)
+    prot_local_grp = np.full(n_prots, -1, dtype=np.int64)
 
-    for c in range(n_comp):
+    for idx_c in _prange(n_comp):
+        c = comp_order[idx_c]
         rs, re_ = row_splits[c], row_splits[c + 1]
         cs, ce_ = col_splits[c], col_splits[c + 1]
         np_c = re_ - rs
         nk_c = ce_ - cs
-        if np_c == 0 or nk_c == 0:
-            raise ValueError("Connected component had no peptides or proteins!")
 
         if nk_c == 1:
-            p_global = col_order[cs]
-            for idx in range(rs, re_):
-                r = row_order[idx]
+            comp_n_grps[c] = 1
+            prot_local_grp[cs] = 0
+            for i in range(np_c):
+                r = row_order[rs + i]
                 ptyp[r] = True
-                grp_of_pep[r] = n_groups
-                grp_peps[pp_pos] = r
-                pp_pos += 1
-            grp_prots[gp_pos] = p_global
-            gp_pos += 1
-            grp_prot_splits[n_groups + 1] = gp_pos
-            grp_pep_splits[n_groups + 1] = pp_pos
-            n_groups += 1
+                pep_local_grp[rs + i] = 0
             continue
 
-        for j in range(nk_c):
-            inv_col[col_order[cs + j]] = j
-
+        c_slice = col_order[cs:ce_]
         uncovered = np.ones(np_c, dtype=np.bool_)
         rem = np_c
-        comp_grp_start = n_groups
+        local_g = 0
         while rem > 0:
             prot_weights = np.zeros(nk_c, dtype=np.float64)
             pep_counts = np.zeros(nk_c, dtype=np.int64)
@@ -516,7 +523,7 @@ def _solve_all_components_csr(
                     r = row_order[rs + i]
                     w = weights[r]
                     for e in range(indptr[r], indptr[r + 1]):
-                        lj = inv_col[indices[e]]
+                        lj = np.searchsorted(c_slice, indices[e])
                         pep_counts[lj] += 1
                         if use_max_weight:
                             if w > prot_weights[lj]:
@@ -539,14 +546,14 @@ def _solve_all_components_csr(
                     r = row_order[rs + i]
                     has_opt = False
                     for e in range(indptr[r], indptr[r + 1]):
-                        if inv_col[indices[e]] == opt_prot:
+                        if np.searchsorted(c_slice, indices[e]) == opt_prot:
                             has_opt = True
                             break
                     if has_opt:
                         covered_now[i] = True
                         n_cov += 1
                         for e in range(indptr[r], indptr[r + 1]):
-                            shared_counts[inv_col[indices[e]]] += 1
+                            shared_counts[np.searchsorted(c_slice, indices[e])] += 1
 
             for j in range(nk_c):
                 if (
@@ -554,44 +561,84 @@ def _solve_all_components_csr(
                     and shared_counts[j] == n_cov
                     and shared_counts[j] > 0
                 ):
-                    grp_prots[gp_pos] = col_order[cs + j]
-                    gp_pos += 1
-            grp_prot_splits[n_groups + 1] = gp_pos
+                    prot_local_grp[cs + j] = local_g
 
             for i in range(np_c):
                 if covered_now[i]:
-                    r = row_order[rs + i]
                     uncovered[i] = False
-                    grp_of_pep[r] = n_groups
-                    grp_peps[pp_pos] = r
-                    pp_pos += 1
+                    pep_local_grp[rs + i] = local_g
                     rem -= 1
-            grp_pep_splits[n_groups + 1] = pp_pos
-            n_groups += 1
+            local_g += 1
 
-        prot_in_grp = np.full(nk_c, -1, dtype=np.int64)
-        for g in range(comp_grp_start, n_groups):
-            for p_pos in range(grp_prot_splits[g], grp_prot_splits[g + 1]):
-                prot_in_grp[inv_col[grp_prots[p_pos]]] = g
+        comp_n_grps[c] = local_g
         for i in range(np_c):
             r = row_order[rs + i]
-            g_assigned = grp_of_pep[r]
+            g_assigned = pep_local_grp[rs + i]
             is_ptyp = True
             for e in range(indptr[r], indptr[r + 1]):
-                g_p = prot_in_grp[inv_col[indices[e]]]
+                g_p = prot_local_grp[cs + np.searchsorted(c_slice, indices[e])]
                 if g_p >= 0 and g_p != g_assigned:
                     is_ptyp = False
                     break
             ptyp[r] = is_ptyp
 
-    return (
-        n_groups,
-        grp_prot_splits[: n_groups + 1],
-        grp_prots[:gp_pos],
-        grp_pep_splits[: n_groups + 1],
-        grp_peps[:pp_pos],
-        ptyp,
-    )
+    return comp_n_grps, pep_local_grp, prot_local_grp, ptyp
+
+
+@_njit(nogil=True)
+def _pack_component_groups(
+    n_comp: int,
+    comp_n_grps: np.ndarray,
+    row_order: np.ndarray,
+    row_splits: np.ndarray,
+    col_order: np.ndarray,
+    col_splits: np.ndarray,
+    pep_local_grp: np.ndarray,
+    prot_local_grp: np.ndarray,
+):
+    total_grps = 0
+    for c in range(n_comp):
+        total_grps += comp_n_grps[c]
+
+    grp_prot_counts = np.zeros(total_grps, dtype=np.int64)
+    grp_pep_counts = np.zeros(total_grps, dtype=np.int64)
+
+    g_base = 0
+    for c in range(n_comp):
+        for j in range(col_splits[c], col_splits[c + 1]):
+            lg = prot_local_grp[j]
+            if lg >= 0:
+                grp_prot_counts[g_base + lg] += 1
+        for i in range(row_splits[c], row_splits[c + 1]):
+            grp_pep_counts[g_base + pep_local_grp[i]] += 1
+        g_base += comp_n_grps[c]
+
+    grp_prot_splits = np.zeros(total_grps + 1, dtype=np.int64)
+    grp_pep_splits = np.zeros(total_grps + 1, dtype=np.int64)
+    for g in range(total_grps):
+        grp_prot_splits[g + 1] = grp_prot_splits[g] + grp_prot_counts[g]
+        grp_pep_splits[g + 1] = grp_pep_splits[g] + grp_pep_counts[g]
+
+    grp_prots = np.empty(grp_prot_splits[total_grps], dtype=np.int64)
+    grp_peps = np.empty(grp_pep_splits[total_grps], dtype=np.int64)
+    prot_write = grp_prot_splits[:-1].copy()
+    pep_write = grp_pep_splits[:-1].copy()
+
+    g_base = 0
+    for c in range(n_comp):
+        for j in range(col_splits[c], col_splits[c + 1]):
+            lg = prot_local_grp[j]
+            if lg >= 0:
+                gid = g_base + lg
+                grp_prots[prot_write[gid]] = col_order[j]
+                prot_write[gid] += 1
+        for i in range(row_splits[c], row_splits[c + 1]):
+            gid = g_base + pep_local_grp[i]
+            grp_peps[pep_write[gid]] = row_order[i]
+            pep_write[gid] += 1
+        g_base += comp_n_grps[c]
+
+    return total_grps, grp_prot_splits, grp_prots, grp_pep_splits, grp_peps
 
 
 def infer_sparse_graph(
