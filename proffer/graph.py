@@ -214,9 +214,17 @@ def iter_connected_components(
     """
     n, row_labels, col_labels = get_connected_components(input_matrix)
 
+    row_order = _np.argsort(row_labels, kind="stable")
+    row_splits = _np.zeros(n + 1, dtype=_np.int64)
+    _np.cumsum(_np.bincount(row_labels, minlength=n), out=row_splits[1:])
+
+    col_order = _np.argsort(col_labels, kind="stable")
+    col_splits = _np.zeros(n + 1, dtype=_np.int64)
+    _np.cumsum(_np.bincount(col_labels, minlength=n), out=col_splits[1:])
+
     for c in range(n):
-        rows = _np.nonzero(row_labels == c)[0]
-        cols = _np.nonzero(col_labels == c)[0]
+        rows = row_order[row_splits[c] : row_splits[c + 1]]
+        cols = col_order[col_splits[c] : col_splits[c + 1]]
 
         yield (
             input_matrix[rows, :][
