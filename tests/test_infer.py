@@ -925,7 +925,7 @@ def test_infer_invalid_heuristics(dataset, kwargs):
 
 
 def test_benchmark_infer_sparse_graph_mock(
-    inference_benchmark, inference_method, benchmark_mock_peptides, sparray_fmt
+    benchmark, inference_method, benchmark_mock_peptides, sparray_fmt
 ):
     """
     Benchmark running inference on a sparse matrix.
@@ -936,11 +936,11 @@ def test_benchmark_infer_sparse_graph_mock(
     mat, _, _ = build_sparse_graph(benchmark_mock_peptides)
     mat = to_canonical(mat, sparray_fmt)
 
-    result = inference_benchmark(inference_method, mat)
+    result = benchmark(inference_method, mat)
 
 
 def test_benchmark_infer_sparse_graph_real(
-    inference_benchmark,
+    benchmark,
     inference_method,
     benchmark_real_precursors,
     sparray_fmt,
@@ -954,11 +954,11 @@ def test_benchmark_infer_sparse_graph_real(
     mat, _, _ = build_sparse_graph(benchmark_real_precursors)
     mat = to_canonical(mat, sparray_fmt)
 
-    result = inference_benchmark(inference_method, mat)
+    result = benchmark(inference_method, mat)
 
 
 def test_benchmark_compute_proteotypicity_mock(
-    inference_benchmark, benchmark_mock_peptides
+    benchmark, benchmark_mock_peptides
 ):
     """
     Benchmark only the proteotypicity calculation.
@@ -968,11 +968,11 @@ def test_benchmark_compute_proteotypicity_mock(
 
     assignment, _ = infer_sparse_conncomp(mat)
 
-    result = inference_benchmark(compute_proteotypicity, mat, assignment)
+    result = benchmark(compute_proteotypicity, mat, assignment)
 
 
 def test_benchmark_compute_proteotypicity_real(
-    inference_benchmark, benchmark_real_precursors
+    benchmark, benchmark_real_precursors
 ):
     """
     Benchmark only the proteotypicity calculation.
@@ -982,7 +982,7 @@ def test_benchmark_compute_proteotypicity_real(
 
     assignment, _ = infer_sparse_conncomp(mat)
 
-    result = inference_benchmark(compute_proteotypicity, mat, assignment)
+    result = benchmark(compute_proteotypicity, mat, assignment)
 
 
 @pytest.mark.parametrize(
@@ -995,7 +995,7 @@ def test_benchmark_compute_proteotypicity_real(
     ],
 )
 def test_benchmark_infer_end_to_end_real(
-    inference_benchmark,
+    benchmark,
     benchmark_real_precursors,
     heuristic,
     component_parallel_kwargs,
@@ -1006,7 +1006,7 @@ def test_benchmark_infer_end_to_end_real(
     Note that we try all combinations of format in finding connected components and in
     inference through the combination of the sparray_fmt and inference_method fixtures.
     """
-    result = inference_benchmark(
+    result = benchmark(
         infer,
         benchmark_real_precursors,
         heuristic=heuristic,
