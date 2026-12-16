@@ -92,8 +92,9 @@ def infer(
         Additional keyword arguments to pass to :py:func:`proffer.reannotate.reannotate`.
         Ignored when ``reannotate=False``.
     parallel_kwargs : dict, optional
-        Keyword arguments passed to :py:func:`joblib.Parallel`. This can be used to control the number of
-        threads used for parallel inference across connected components of the graph.
+        By default, Numba solves connected components in process. Pass a dictionary
+        (even ``{}``) to run the SciPy solver on each component instead. The dictionary
+        supplies keyword arguments to :py:func:`joblib.Parallel`.
 
     Returns
     -------
@@ -327,7 +328,7 @@ def infer_sparse_conncomp(
     parallel_kwargs: dict = None,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
     """
-    Given a matrix-encoded graph, perform inference in parallel on connected components
+    Given a matrix-encoded graph, perform inference on connected components.
 
     For more information, see :py:func:`infer_sparse_graph`.
 
@@ -341,10 +342,13 @@ def infer_sparse_conncomp(
         If ``True``, protein weight will be computed as the maximum peptide weight.
         If ``False``, the sum of weights will be used, allowing for slightly faster matrix operations.
     infer_form : ("csr", "csc"), optional
-        Convert each component to the named form before inference. If ``None``, no conversion is done.
-        This parameter is a tuning option that should not be specified for normal uses.
+        The SciPy solver converts each component to this format if specified.
+        Numba always uses CSR and logs a warning if the requested format
+        (or the input format when ``infer_form`` is ``None``) differs.
     parallel_kwargs : dict, optional
-        Keyword arguments passed to :py:func:`joblib.Parallel`.
+        By default, Numba solves connected components in process. Pass a dictionary
+        (even ``{}``) to run the SciPy solver on each component instead. The dictionary
+        supplies keyword arguments to :py:func:`joblib.Parallel`.
 
     Returns
     -------
@@ -367,6 +371,13 @@ def infer_sparse_conncomp(
         ), f"Unexpected shape for weights: {weights.shape}"
 
     if parallel_kwargs is None:
+        requested_form = matrix.format if infer_form is None else infer_form
+        if requested_form != "csr":
+            _logger.warning(
+                "Numba inference uses CSR instead of %s (%s).",
+                requested_form,
+                "input format" if infer_form is None else "infer_form",
+            )
         csr_mat = _to_canonical(matrix, "csr")
         n_comp, row_labels, col_labels = _get_connected_components(csr_mat)
 
@@ -600,7 +611,7 @@ def infer_sparse_graph(
     use_max_weight: bool = False,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
     """
-    Perform greedy set-cover on the given sparse matrix, using the given peptide weights
+    Use SciPy to perform greedy set cover on the given matrix without splitting it into connected components.
 
     Depending on the value of ``use_max_weight`` weights for a protein will be computed as either the sum
     or maximum of peptide weights.
