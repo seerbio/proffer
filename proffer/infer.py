@@ -383,11 +383,15 @@ def infer_sparse_conncomp(
 
         row_order = np.argsort(row_labels, kind="stable")
         row_splits = np.zeros(n_comp + 1, dtype=np.int64)
-        np.cumsum(np.bincount(row_labels, minlength=n_comp), out=row_splits[1:])
+        np.cumsum(
+            np.bincount(row_labels, minlength=n_comp), out=row_splits[1:]
+        )
 
         col_order = np.argsort(col_labels, kind="stable")
         col_splits = np.zeros(n_comp + 1, dtype=np.int64)
-        np.cumsum(np.bincount(col_labels, minlength=n_comp), out=col_splits[1:])
+        np.cumsum(
+            np.bincount(col_labels, minlength=n_comp), out=col_splits[1:]
+        )
 
         n_grps, gp_splits, gp_arr, pep_splits, pep_arr, ptyp = (
             _solve_all_components_csr(
@@ -496,7 +500,9 @@ def _solve_all_components_csr(
         np_c = re_ - rs
         nk_c = ce_ - cs
         if np_c == 0 or nk_c == 0:
-            raise ValueError("Connected component had no peptides or proteins!")
+            raise ValueError(
+                "Connected component had no peptides or proteins!"
+            )
 
         if nk_c == 1:
             p_global = col_order[cs]
