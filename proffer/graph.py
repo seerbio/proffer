@@ -121,12 +121,15 @@ def build_sparse_graph(
         _prot_typ == _pl.List
     ), f"Proteins column is not list-valued! Got: {_prot_typ}"
 
-    # Generate ordering for peptides
-    peps_ordered = list(_tbl.collect().rows())
+    # Generate deterministic ordering for peptides and proteins (independent of PYTHONHASHSEED)
+    peps_ordered = sorted(
+        _tbl.collect().rows(),
+        key=lambda r: r[0]["__sequence"] if isinstance(r[0], dict) else r[0],
+    )
 
     # Generate ordering for proteins
     all_prots = set(_chain(*(ps for _, ps in peps_ordered)))
-    prots_ordered = list(all_prots)
+    prots_ordered = sorted(all_prots)
     prot_idxs = {p: i for i, p in enumerate(prots_ordered)}
 
     # First, set up index pointers for each row. The number of required entries in each row

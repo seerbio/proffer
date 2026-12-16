@@ -8,6 +8,7 @@ import polars as pl
 from preppers import annotate_fasta_bytes
 
 _logger = logging.getLogger(__name__)
+_FASTA_BYTES_CACHE: dict[str, bytes] = {}
 
 
 def reannotate(
@@ -142,18 +143,24 @@ def reannotate(
     )
 
     if fasta_uri is not None:
-        try:
-            with fsspec.open(fasta_uri, "rb") as f:
-                fasta_bytes = f.read()
-        except:
-            _logger.warning(
-                "Unable to read FASTA from %s with fsspec",
-                fasta_uri,
-                exc_info=True,
-            )
-            _logger.warning("Falling back to read local FASTA…")
+        if fasta_uri in _FASTA_BYTES_CACHE:
+            fasta_bytes = _FASTA_BYTES_CACHE[fasta_uri]
+        else:
+            try:
+                with fsspec.open(fasta_uri, "rb") as f:
+                    fasta_bytes = f.read()
+            except:
+                _logger.warning(
+                    "Unable to read FASTA from %s with fsspec",
+                    fasta_uri,
+                    exc_info=True,
+                )
+                _logger.warning("Falling back to read local FASTA…")
 
-            fasta_bytes = _Path(fasta_uri).read_bytes()
+                fasta_bytes = _Path(fasta_uri).read_bytes()
+            if len(_FASTA_BYTES_CACHE) >= 2:
+                _FASTA_BYTES_CACHE.clear()
+            _FASTA_BYTES_CACHE[fasta_uri] = fasta_bytes
 
     if fasta_bytes is not None:
         annotations = annotate_fasta_bytes(
