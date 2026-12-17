@@ -363,12 +363,10 @@ def infer_sparse_conncomp(
         weights = np.ones(n_peps, dtype=np.float64)
     else:
         weights = np.asarray(weights, dtype=np.float64)
-        assert np.all(
-            np.isfinite(weights) & (weights > 0)
-        ), "Some weights were not positive and/or finite!"
-        assert weights.shape == (
-            n_peps,
-        ), f"Unexpected shape for weights: {weights.shape}"
+        if weights.shape != (n_peps,):
+            raise ValueError(f"Unexpected shape for weights: {weights.shape}")
+        if not np.all(np.isfinite(weights) & (weights > 0)):
+            raise ValueError("Weights must be positive and finite.")
 
     if parallel_kwargs is None:
         requested_form = matrix.format if infer_form is None else infer_form

@@ -463,6 +463,24 @@ def test_inference_proteotypicity_with_exclusion(inference_method):
 
 
 @pytest.mark.parametrize(
+    "weights",
+    [
+        pytest.param([1], id="short"),
+        pytest.param([1, 2, 3], id="long"),
+        pytest.param([[1], [2]], id="column"),
+        pytest.param([1, 0], id="zero"),
+        pytest.param([1, -1], id="negative"),
+        pytest.param([1, np.nan], id="nan"),
+        pytest.param([1, np.inf], id="infinite"),
+    ],
+)
+def test_infer_conncomp_invalid_weights(weights):
+    mat = csr_array([[1, 1], [0, 1]])
+    with pytest.raises(ValueError, match="[Ww]eights"):
+        infer_sparse_conncomp(mat, weights=weights)
+
+
+@pytest.mark.parametrize(
     "input_form, infer_form, parallel_kwargs, warns",
     [
         ("csr", None, None, False),
