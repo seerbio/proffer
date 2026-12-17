@@ -11,6 +11,25 @@ from proffer.graph import *
 logger = logging.getLogger(__name__)
 
 
+@pytest.mark.parametrize("copy", [False, True])
+def test_to_canonical_copy(copy):
+    mat = csr_array(([0, 1, 2, 1], [1, 0, 0, 1], [0, 3, 4]), shape=(2, 2))
+    original = mat.copy()
+
+    result = to_canonical(mat, form="csr", copy=copy)
+
+    assert result.has_canonical_format
+    assert result.nnz == 2
+    np.testing.assert_array_equal(result.toarray(), [[3, 0], [0, 1]])
+    if copy:
+        assert result is not mat
+        np.testing.assert_array_equal(mat.data, original.data)
+        np.testing.assert_array_equal(mat.indices, original.indices)
+        np.testing.assert_array_equal(mat.indptr, original.indptr)
+    else:
+        assert result is mat
+
+
 @pytest.mark.parametrize(
     "kwargs",
     [

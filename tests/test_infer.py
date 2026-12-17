@@ -1,4 +1,3 @@
-from functools import reduce
 from itertools import chain
 import logging
 
@@ -8,6 +7,7 @@ from scipy.sparse import block_diag, csr_array
 
 from proffer.graph import edges_to_peptides, build_sparse_graph, to_canonical
 from proffer.infer import *
+from proffer.infer import _solve_all_components_csr
 
 logger = logging.getLogger(__name__)
 
@@ -94,34 +94,77 @@ def assert_valid_grouping_table(result, peptides=None):
     assert_valid_grouping(pairs, peptides=peptides)
 
 
+@pytest.fixture(params=["numba", "legacy"])
+def component_parallel_kwargs(request):
+    """Only None selects the compiled solver. An empty dict uses Joblib defaults."""
+    return None if request.param == "numba" else {}
+
+
 @pytest.fixture(params=["csc", "csr", None])
 def infer_form(request):
     return request.param
+
+
+def infer_sparse_graph_numba(mat, weights=None, use_max_weight=False):
+    """Give the CSR solver one block containing the entire graph."""
+    mat = to_canonical(mat, "csr")
+    rows, cols = mat.shape
+    n, ps, proteins, qs, peptides, ptyp = _solve_all_components_csr(
+        1,
+        np.arange(rows, dtype=np.int64),
+        np.array([0, rows], dtype=np.int64),
+        np.arange(cols, dtype=np.int64),
+        np.array([0, cols], dtype=np.int64),
+        mat.indptr.astype(np.int64, copy=False),
+        mat.indices.astype(np.int64, copy=False),
+        np.ones(rows) if weights is None else np.asarray(weights, dtype=float),
+        use_max_weight,
+    )
+    groups = [
+        (proteins[ps[i] : ps[i + 1]], peptides[qs[i] : qs[i + 1]])
+        for i in range(n)
+    ]
+    return groups, ptyp
+
+
+def infer_sparse_conncomp_numba(mat, *args, **kwargs):
+    return infer_sparse_conncomp(mat, *args, **kwargs)
 
 
 @pytest.fixture(
     params=[
         infer_sparse_graph,
         infer_sparse_conncomp,
+        infer_sparse_graph_numba,
+        infer_sparse_conncomp_numba,
     ]
 )
 def inference_method(request, infer_form):
-    _method = request.param
+    solver = request.param
+    if solver in (infer_sparse_graph_numba, infer_sparse_conncomp_numba):
+        if infer_form != "csr":
+            pytest.skip("Numba always uses CSR")
+        return solver
 
     def method(mat, *args, **kwargs):
-        if method == infer_sparse_conncomp:
-            return _method(mat, *args, **kwargs, infer_form=infer_form)
-        else:
-            if infer_form is not None:
+        if mat.format == "coo" and infer_form is None:
+            pytest.skip("Direct and legacy inference require indexable arrays")
+        if solver is infer_sparse_conncomp:
+            if mat.format == "coo":
                 mat = to_canonical(mat, infer_form)
-            elif mat.format == "coo":
-                pytest.skip("Can't run inference on COO array!")
-
-            return _method(mat, *args, **kwargs)
-
-    method.__name__ = _method.__name__
+            return infer_sparse_conncomp(
+                mat, *args, infer_form=infer_form, parallel_kwargs={}, **kwargs
+            )
+        if infer_form is not None:
+            mat = to_canonical(mat, infer_form)
+        return infer_sparse_graph(mat, *args, **kwargs)
 
     return method
+
+
+def normalized_groups(groups):
+    """Ignore ordering but retain every protein and peptide assignment."""
+    return sorted((sorted(ps), sorted(qs)) for ps, qs in groups)
 
 
 def test_infer_sparse_graph(inference_method, dataset):
@@ -132,7 +175,19 @@ def test_infer_sparse_graph(inference_method, dataset):
 
     grps, proteotypic = inference_method(mat)
 
-    assert_valid_grouping(grps)
+    assert_valid_grouping(grps, n_peps=mat.shape[0])
+
+
+def test_inference_ignores_explicit_zero(inference_method):
+    """A stored zero must not connect two independent peptide-protein pairs."""
+    mat = csr_array(([1, 0, 1], [0, 1, 1], [0, 2, 3]), shape=(2, 2))
+    assert mat.has_canonical_format
+    assert mat.nnz == 3
+
+    groups, proteotypic = inference_method(mat)
+
+    assert normalized_groups(groups) == [([0], [0]), ([1], [1])]
+    np.testing.assert_array_equal(proteotypic, [True, True])
 
 
 def test_infer_sparse_graph_single_component(
@@ -181,41 +236,23 @@ def test_infer_sparse_graph_union_of_components_gives_union_of_groups(
             [connected_component1, connected_component2],
         )
     )
-    ress = list(map(inference_method, mats))
-
-    logger.info("Got separate inferences: %s", ress)
-
-    def union_inference(*infs):
-        _, _, grps = reduce(
-            lambda a, b: (
-                (i := a[0]) + sum(len(ks) for ks, _ in b),
-                (j := a[1]) + sum(len(vs) for _, vs in b),
-                a[2]
-                + [({k + i for k in ks}, {v + j for v in vs}) for ks, vs in b],
-            ),
-            [grps for grps, _ in infs],
-            (0, 0, []),
+    expected = []
+    flags = []
+    row_offset = col_offset = 0
+    for mat in mats:
+        groups, ptyp = inference_method(mat)
+        expected.extend(
+            (prots + col_offset, peps + row_offset) for prots, peps in groups
         )
-        ptyp = reduce(list.__add__, [list(ptyp) for _, ptyp in infs], [])
-        return (grps, ptyp)
+        flags.append(ptyp)
+        # Discarded proteins still occupy columns in the block diagonal.
+        row_offset += mat.shape[0]
+        col_offset += mat.shape[1]
 
-    union = union_inference(*ress)
-
-    logger.info("Got union: %s", union)
-
-    diag = block_diag(mats)
-    diag = to_canonical(diag, union_form)
-    res = inference_method(diag)
-
-    logger.info("Got combined inference: %s", res)
-
-    # Normalize results
-    union_grps = sorted(union[0], key=lambda p: next(iter(p[0])))
-    res_grps = sorted(res[0], key=lambda p: next(iter(p[0])))
-    res_grps = [(set(ks), set(vs)) for ks, vs in res_grps]
-
-    assert union_grps == res_grps, "Groups mismatch!"
-    np.testing.assert_array_equal(union[1], res[1], "Proteotypicity mismatch!")
+    diag = to_canonical(block_diag(mats), union_form)
+    groups, ptyp = inference_method(diag)
+    assert normalized_groups(groups) == normalized_groups(expected)
+    np.testing.assert_array_equal(ptyp, np.concatenate(flags))
 
 
 def test_inference_subsumes_samesets(inference_method):
@@ -329,6 +366,17 @@ def test_inference_discards_subsets(inference_method):
     assert_valid_grouping(res)
 
 
+@pytest.mark.parametrize("dtype", [bool, int, float])
+def test_proteotypicity_within_one_group(inference_method, dtype):
+    """Peptides shared only within one protein group are proteotypic."""
+    mat = csr_array([[1, 1], [1, 1]], dtype=dtype)
+
+    groups, proteotypic = inference_method(mat)
+
+    assert normalized_groups(groups) == [([0, 1], [0, 1])]
+    np.testing.assert_array_equal(proteotypic, [True, True])
+
+
 def test_inference_proteotypicity(inference_method):
     mat, peps, prots = build_sparse_graph(
         pl.from_records(
@@ -438,6 +486,70 @@ def test_inference_proteotypicity_with_exclusion(inference_method):
 
 
 @pytest.mark.parametrize(
+    "weights",
+    [
+        pytest.param([1], id="short"),
+        pytest.param([1, 2, 3], id="long"),
+        pytest.param([[1], [2]], id="column"),
+        pytest.param([1, 0], id="zero"),
+        pytest.param([1, -1], id="negative"),
+        pytest.param([1, np.nan], id="nan"),
+        pytest.param([1, np.inf], id="infinite"),
+    ],
+)
+def test_infer_conncomp_invalid_weights(weights):
+    mat = csr_array([[1, 1], [0, 1]])
+    with pytest.raises(ValueError, match="[Ww]eights"):
+        infer_sparse_conncomp(mat, weights=weights)
+
+
+@pytest.mark.parametrize(
+    "data, indices",
+    [
+        pytest.param([1, 1, 1], [1, 0, 1], id="unsorted"),
+        pytest.param([1, 1, 1], [0, 0, 1], id="duplicate"),
+        pytest.param([1, 0, 1], [0, 1, 1], id="explicit-zero"),
+    ],
+)
+def test_infer_conncomp_preserves_csr_storage(data, indices):
+    mat = csr_array((data, indices, [0, 2, 3]), shape=(2, 2))
+    original = mat.copy()
+
+    infer_sparse_conncomp(mat)
+
+    np.testing.assert_array_equal(mat.data, original.data)
+    np.testing.assert_array_equal(mat.indices, original.indices)
+    np.testing.assert_array_equal(mat.indptr, original.indptr)
+
+
+@pytest.mark.parametrize(
+    "input_form, infer_form, parallel_kwargs, warns",
+    [
+        ("csr", None, None, False),
+        ("csc", None, None, True),
+        ("coo", None, None, True),
+        ("csr", "csc", None, True),
+        ("csc", "csc", None, True),
+        ("csc", "csr", None, False),
+        ("csr", "csc", {"n_jobs": 1}, False),
+    ],
+)
+def test_infer_conncomp_format_warning(
+    caplog, input_form, infer_form, parallel_kwargs, warns
+):
+    mat = csr_array([[1, 1], [0, 1]]).asformat(input_form)
+    with caplog.at_level(logging.WARNING, logger="proffer.infer"):
+        infer_sparse_conncomp(
+            mat, infer_form=infer_form, parallel_kwargs=parallel_kwargs
+        )
+
+    messages = [m for m in caplog.messages if "Numba inference uses CSR" in m]
+    assert len(messages) == int(warns)
+    if warns:
+        assert (infer_form or input_form) in messages[0]
+
+
+@pytest.mark.parametrize(
     "parallel_kwargs",
     [
         dict(n_jobs=1),
@@ -468,11 +580,11 @@ def test_infer_conncomp_parallel_kwargs(dataset, parallel_kwargs):
         dict(protein_column=pl.col("proteins")),
     ],
 )
-def test_infer_end_to_end(dataset, kwargs):
+def test_infer_end_to_end(dataset, kwargs, component_parallel_kwargs):
     """
     Test running inference end-to-end on a Polars frame.
     """
-    res = infer(dataset, **kwargs)
+    res = infer(dataset, parallel_kwargs=component_parallel_kwargs, **kwargs)
 
     if isinstance(dataset, pl.LazyFrame):
         dataset = dataset.collect()
@@ -888,7 +1000,10 @@ def test_benchmark_infer_sparse_graph_mock(
 
 
 def test_benchmark_infer_sparse_graph_real(
-    benchmark, inference_method, benchmark_real_precursors, sparray_fmt
+    benchmark,
+    inference_method,
+    benchmark_real_precursors,
+    sparray_fmt,
 ):
     """
     Benchmark running inference on a sparse matrix.
@@ -940,7 +1055,10 @@ def test_benchmark_compute_proteotypicity_real(
     ],
 )
 def test_benchmark_infer_end_to_end_real(
-    benchmark, benchmark_real_precursors, heuristic
+    benchmark,
+    benchmark_real_precursors,
+    heuristic,
+    component_parallel_kwargs,
 ):
     """
     Benchmark running inference on a sparse matrix.
@@ -952,6 +1070,7 @@ def test_benchmark_infer_end_to_end_real(
         infer,
         benchmark_real_precursors,
         heuristic=heuristic,
+        parallel_kwargs=component_parallel_kwargs,
         errprob_column="errprob",
         qvalue_column="qvalue",
     )

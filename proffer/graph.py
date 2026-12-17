@@ -138,7 +138,7 @@ def build_sparse_graph(
 
     assert n_elems > 0, "No edges found in the graph!"
 
-    # Use the index pointers to store the weights (data) and column indices for each edge
+    # Use the index pointers to store column indices for each edge
     # Speedy alternative to np.concatenate([list(s) for s in S])
     indices = _np.empty(n_elems, dtype=_np.int64)
     for (pep, prots), i, j in zip(
@@ -214,9 +214,17 @@ def iter_connected_components(
     """
     n, row_labels, col_labels = get_connected_components(input_matrix)
 
+    row_order = _np.argsort(row_labels, kind="stable")
+    row_splits = _np.zeros(n + 1, dtype=_np.int64)
+    _np.cumsum(_np.bincount(row_labels, minlength=n), out=row_splits[1:])
+
+    col_order = _np.argsort(col_labels, kind="stable")
+    col_splits = _np.zeros(n + 1, dtype=_np.int64)
+    _np.cumsum(_np.bincount(col_labels, minlength=n), out=col_splits[1:])
+
     for c in range(n):
-        rows = _np.nonzero(row_labels == c)[0]
-        cols = _np.nonzero(col_labels == c)[0]
+        rows = row_order[row_splits[c] : row_splits[c + 1]]
+        cols = col_order[col_splits[c] : col_splits[c + 1]]
 
         yield (
             input_matrix[rows, :][
@@ -266,8 +274,7 @@ def to_canonical(
         3. Duplicate entries are merged (via summation).
         4. Padding between strides is pruned.
 
-    If `A` is in canonical format to begin with, it is returned unmodified. Otherwise, `A` is modified in-place
-    and its reference is returned, unless ``copy=False``.
+    By default, if ``A`` is already in the requested format, it is canonicalized in place and returned.
 
     Copied from `geomcover <https://github.com/peekxc/geomcover/blob/master/src/geomcover/io.py>`_
     under Apache 2.0 license.
@@ -278,12 +285,14 @@ def to_canonical(
         form
             target form to convert `A`, such as "csc", "csr", "coo", etc.
         copy
-            whether to return a copy of array. By default, `A` is modified by reference.
+            Set to ``True`` to copy ``A`` before conversion and leave the original unchanged.
 
     Returns:
         sparse array in canonical form.
     """
     assert isinstance(form, str) and form.lower() in {'csc', 'csr', 'lil', 'dok', 'coo'}, f"Invalid form '{form}'; must be a format supported by SciPy."  # fmt: skip
+    if copy:
+        A = A.copy()
     A = getattr(A, "to" + form)()
     if hasattr(A, "has_sorted_indices"):
         ## https://stackoverflow.com/questions/28428063/what-does-csr-matrix-sort-indices-do
@@ -299,4 +308,4 @@ def to_canonical(
     assert (
         A.has_canonical_format
     ), "Failed to convert sparse matrix to canonical form"
-    return A.copy() if copy else A
+    return A

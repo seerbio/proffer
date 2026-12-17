@@ -13,6 +13,7 @@ from typing import (
 )
 
 from joblib import Parallel, delayed
+from numba import njit as _njit
 import numpy as _np
 import numpy as np
 import polars as _pl
@@ -24,6 +25,7 @@ from scipy.sparse import (
 
 from .graph import (
     build_sparse_graph as _build_sparse_graph,
+    get_connected_components as _get_connected_components,
     iter_connected_components as _iter_connected_components,
     to_canonical as _to_canonical,
 )
@@ -73,7 +75,7 @@ def infer(
     weight_column : str | Expr, optional
         A column name or ``Expr`` giving peptide weights. All values must be finite and positive.
     use_max_weight : bool, optional
-        `True` if weights should be summed to give protein weights, or ``False`` to use the sum.
+        ``True`` to use the maximum peptide weight for each protein, or ``False`` to use the sum.
         Ignored unless ``weight_column`` is specified.
     reannotate : bool, optional
         If ``True``, use the specified FASTA to determine protein IDs for each peptide.
@@ -90,8 +92,9 @@ def infer(
         Additional keyword arguments to pass to :py:func:`proffer.reannotate.reannotate`.
         Ignored when ``reannotate=False``.
     parallel_kwargs : dict, optional
-        Keyword arguments passed to :py:func:`joblib.Parallel`. This can be used to control the number of
-        threads used for parallel inference across connected components of the graph.
+        By default, Numba solves connected components in process. Pass a dictionary
+        (even ``{}``) to run the SciPy solver on each component instead. The dictionary
+        supplies keyword arguments to :py:func:`joblib.Parallel`.
 
     Returns
     -------
@@ -104,7 +107,7 @@ def infer(
 
         Additionally, when ``reannotate=True``, the following columns are added:
 
-        - ``all_proteins`: Column containing a list of all protein identifiers associated with each peptide
+        - ``all_proteins``: Column containing a list of all protein identifiers associated with each peptide
     """
     if weight_column is not None:
         weights_expr = (
@@ -228,7 +231,7 @@ def get_heuristic(
     weight_expr : polars.Expr
         ``Expr`` giving weights for each peptide row, or ``None`` to use equal weights
     use_max_weight : bool
-        ``True`` if weights should be summed to give protein weights, or ``False`` to use the sum.
+        ``True`` to use the maximum peptide weight for each protein, or ``False`` to use the sum.
     """
     if heuristic is None or heuristic == "len":
         return None, False
@@ -325,24 +328,27 @@ def infer_sparse_conncomp(
     parallel_kwargs: dict = None,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
     """
-    Given a matrix-encoded graph, perform inference in parallel on connected components
+    Given a matrix-encoded graph, perform inference on connected components.
 
     For more information, see :py:func:`infer_sparse_graph`.
 
     Parameters
     ----------
     matrix : sparray
-        sparse array encoding peptides as rows and proteins as columns
+        Binary sparse array encoding peptides as rows and proteins as columns.
     weights : numpy.ndarray, optional
         array of peptide weights. If unspecified or ``None``, use equal weights for all peptides.
     use_max_weight : boolean
         If ``True``, protein weight will be computed as the maximum peptide weight.
         If ``False``, the sum of weights will be used, allowing for slightly faster matrix operations.
     infer_form : ("csr", "csc"), optional
-        Convert each component to the named form before inference. If ``None``, no conversion is done.
-        This parameter is a tuning option that should not be specified for normal uses.
+        The SciPy solver converts each component to this format if specified.
+        Numba always uses CSR and logs a warning if the requested format
+        (or the input format when ``infer_form`` is ``None``) differs.
     parallel_kwargs : dict, optional
-        Keyword arguments passed to :py:func:`joblib.Parallel`.
+        By default, Numba solves connected components in process. Pass a dictionary
+        (even ``{}``) to run the SciPy solver on each component instead. The dictionary
+        supplies keyword arguments to :py:func:`joblib.Parallel`.
 
     Returns
     -------
@@ -354,7 +360,64 @@ def infer_sparse_conncomp(
     n_peps, n_prots = matrix.shape
 
     if weights is None:
-        weights = np.ones(n_peps)
+        weights = np.ones(n_peps, dtype=np.float64)
+    else:
+        weights = np.asarray(weights, dtype=np.float64)
+        if weights.shape != (n_peps,):
+            raise ValueError(f"Unexpected shape for weights: {weights.shape}")
+        if not np.all(np.isfinite(weights) & (weights > 0)):
+            raise ValueError("Weights must be positive and finite.")
+
+    if parallel_kwargs is None:
+        requested_form = matrix.format if infer_form is None else infer_form
+        if requested_form != "csr":
+            _logger.warning(
+                "Numba inference uses CSR instead of %s (%s).",
+                requested_form,
+                "input format" if infer_form is None else "infer_form",
+            )
+        # Canonical CSR can still contain explicit zeros.
+        if matrix.format != "csr":
+            csr_mat = _to_canonical(matrix, "csr")
+        elif matrix.has_canonical_format and np.all(matrix.data != 0):
+            csr_mat = matrix
+        else:
+            csr_mat = _to_canonical(matrix, "csr", copy=True)
+        n_comp, row_labels, col_labels = _get_connected_components(csr_mat)
+
+        row_order = np.argsort(row_labels, kind="stable")
+        row_splits = np.zeros(n_comp + 1, dtype=np.int64)
+        np.cumsum(
+            np.bincount(row_labels, minlength=n_comp), out=row_splits[1:]
+        )
+
+        col_order = np.argsort(col_labels, kind="stable")
+        col_splits = np.zeros(n_comp + 1, dtype=np.int64)
+        np.cumsum(
+            np.bincount(col_labels, minlength=n_comp), out=col_splits[1:]
+        )
+
+        n_grps, gp_splits, gp_arr, pep_splits, pep_arr, ptyp = (
+            _solve_all_components_csr(
+                n_comp,
+                row_order,
+                row_splits,
+                col_order,
+                col_splits,
+                csr_mat.indptr.astype(np.int64, copy=False),
+                csr_mat.indices.astype(np.int64, copy=False),
+                weights,
+                bool(use_max_weight),
+            )
+        )
+        result = [
+            (
+                gp_arr[gp_splits[g] : gp_splits[g + 1]],
+                pep_arr[pep_splits[g] : pep_splits[g + 1]],
+            )
+            for g in range(n_grps)
+        ]
+        return result, ptyp
 
     def infer_component(comp):
         submat, peps, prots = comp
@@ -410,13 +473,155 @@ def infer_sparse_conncomp(
     return result, proteotypicity
 
 
+@_njit
+def _solve_all_components_csr(
+    n_comp: int,
+    row_order: np.ndarray,
+    row_splits: np.ndarray,
+    col_order: np.ndarray,
+    col_splits: np.ndarray,
+    indptr: np.ndarray,
+    indices: np.ndarray,
+    weights: np.ndarray,
+    use_max_weight: bool,
+):
+    n_peps = len(weights)
+    n_prots = len(col_order)
+    inv_col = np.empty(n_prots, dtype=np.int64)
+    ptyp = np.zeros(n_peps, dtype=np.bool_)
+    grp_of_pep = np.empty(n_peps, dtype=np.int64)
+    grp_prot_splits = np.zeros(n_peps + 1, dtype=np.int64)
+    grp_prots = np.empty(n_prots, dtype=np.int64)
+    grp_pep_splits = np.zeros(n_peps + 1, dtype=np.int64)
+    grp_peps = np.empty(n_peps, dtype=np.int64)
+    n_groups = 0
+    gp_pos = 0
+    pp_pos = 0
+
+    for c in range(n_comp):
+        rs, re_ = row_splits[c], row_splits[c + 1]
+        cs, ce_ = col_splits[c], col_splits[c + 1]
+        np_c = re_ - rs
+        nk_c = ce_ - cs
+        if np_c == 0 or nk_c == 0:
+            raise ValueError(
+                "Connected component had no peptides or proteins!"
+            )
+
+        if nk_c == 1:
+            p_global = col_order[cs]
+            for idx in range(rs, re_):
+                r = row_order[idx]
+                ptyp[r] = True
+                grp_of_pep[r] = n_groups
+                grp_peps[pp_pos] = r
+                pp_pos += 1
+            grp_prots[gp_pos] = p_global
+            gp_pos += 1
+            grp_prot_splits[n_groups + 1] = gp_pos
+            grp_pep_splits[n_groups + 1] = pp_pos
+            n_groups += 1
+            continue
+
+        for j in range(nk_c):
+            inv_col[col_order[cs + j]] = j
+
+        uncovered = np.ones(np_c, dtype=np.bool_)
+        rem = np_c
+        comp_grp_start = n_groups
+        while rem > 0:
+            prot_weights = np.zeros(nk_c, dtype=np.float64)
+            pep_counts = np.zeros(nk_c, dtype=np.int64)
+            for i in range(np_c):
+                if uncovered[i]:
+                    r = row_order[rs + i]
+                    w = weights[r]
+                    for e in range(indptr[r], indptr[r + 1]):
+                        lj = inv_col[indices[e]]
+                        pep_counts[lj] += 1
+                        if use_max_weight:
+                            if w > prot_weights[lj]:
+                                prot_weights[lj] = w
+                        else:
+                            prot_weights[lj] += w
+
+            opt_prot = 0
+            best_w = prot_weights[0]
+            for j in range(1, nk_c):
+                if prot_weights[j] > best_w:
+                    best_w = prot_weights[j]
+                    opt_prot = j
+
+            covered_now = np.zeros(np_c, dtype=np.bool_)
+            n_cov = 0
+            shared_counts = np.zeros(nk_c, dtype=np.int64)
+            for i in range(np_c):
+                if uncovered[i]:
+                    r = row_order[rs + i]
+                    has_opt = False
+                    for e in range(indptr[r], indptr[r + 1]):
+                        if inv_col[indices[e]] == opt_prot:
+                            has_opt = True
+                            break
+                    if has_opt:
+                        covered_now[i] = True
+                        n_cov += 1
+                        for e in range(indptr[r], indptr[r + 1]):
+                            shared_counts[inv_col[indices[e]]] += 1
+
+            for j in range(nk_c):
+                if (
+                    shared_counts[j] == pep_counts[j]
+                    and shared_counts[j] == n_cov
+                    and shared_counts[j] > 0
+                ):
+                    grp_prots[gp_pos] = col_order[cs + j]
+                    gp_pos += 1
+            grp_prot_splits[n_groups + 1] = gp_pos
+
+            for i in range(np_c):
+                if covered_now[i]:
+                    r = row_order[rs + i]
+                    uncovered[i] = False
+                    grp_of_pep[r] = n_groups
+                    grp_peps[pp_pos] = r
+                    pp_pos += 1
+                    rem -= 1
+            grp_pep_splits[n_groups + 1] = pp_pos
+            n_groups += 1
+
+        prot_in_grp = np.full(nk_c, -1, dtype=np.int64)
+        for g in range(comp_grp_start, n_groups):
+            for p_pos in range(grp_prot_splits[g], grp_prot_splits[g + 1]):
+                prot_in_grp[inv_col[grp_prots[p_pos]]] = g
+        for i in range(np_c):
+            r = row_order[rs + i]
+            g_assigned = grp_of_pep[r]
+            is_ptyp = True
+            for e in range(indptr[r], indptr[r + 1]):
+                g_p = prot_in_grp[inv_col[indices[e]]]
+                if g_p >= 0 and g_p != g_assigned:
+                    is_ptyp = False
+                    break
+            ptyp[r] = is_ptyp
+
+    return (
+        n_groups,
+        grp_prot_splits[: n_groups + 1],
+        grp_prots[:gp_pos],
+        grp_pep_splits[: n_groups + 1],
+        grp_peps[:pp_pos],
+        ptyp,
+    )
+
+
 def infer_sparse_graph(
     mat: _Union[_csr_array, _csc_array],
     weights: np.ndarray = None,
     use_max_weight: bool = False,
 ) -> tuple[list[tuple[np.ndarray, np.ndarray]], np.ndarray]:
     """
-    Perform greedy set-cover on the given sparse matrix, using the given peptide weights
+    Use SciPy to perform greedy set cover on the given matrix without splitting it into connected components.
 
     Depending on the value of ``use_max_weight`` weights for a protein will be computed as either the sum
     or maximum of peptide weights.
@@ -432,7 +637,7 @@ def infer_sparse_graph(
     Parameters
     ----------
     mat :
-        sparse array encoding peptides as rows and proteins as columns
+        Binary sparse array encoding peptides as rows and proteins as columns.
     weights :
         array of peptide weights. If unspecified or ``None``, use equal weights for all peptides.
     use_max_weight :
@@ -619,7 +824,7 @@ def compute_proteotypicity(
 
     # 2. Multiply the peptide-to-protein graph by the group graph.
     # This will give a matrix with a row per peptide and a column per group.
-    pep_to_grp = mat @ grp_mat
+    pep_to_grp = mat.astype(bool, copy=False) @ grp_mat
 
     assert pep_to_grp.shape == (
         n_peps,
