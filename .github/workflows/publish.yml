@@ -65,11 +65,11 @@ jobs:
         uses: actions/setup-python@v2
         with:
           python-version: '3.x'
-      - name: Set up Sphinx + AutoAPI
+      - name: Install documentation dependencies
         run: |
           sudo apt update
           sudo apt install -y pandoc
-          pip install sphinx sphinx-autoapi nbsphinx
+          python -m pip install '.[docs]'
       - name: Render documentation
         run: |
           make -C docs html
