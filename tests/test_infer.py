@@ -178,6 +178,18 @@ def test_infer_sparse_graph(inference_method, dataset):
     assert_valid_grouping(grps, n_peps=mat.shape[0])
 
 
+def test_inference_ignores_explicit_zero(inference_method):
+    """A stored zero must not connect two independent peptide-protein pairs."""
+    mat = csr_array(([1, 0, 1], [0, 1, 1], [0, 2, 3]), shape=(2, 2))
+    assert mat.has_canonical_format
+    assert mat.nnz == 3
+
+    groups, proteotypic = inference_method(mat)
+
+    assert normalized_groups(groups) == [([0], [0]), ([1], [1])]
+    np.testing.assert_array_equal(proteotypic, [True, True])
+
+
 def test_infer_sparse_graph_single_component(
     inference_method, connected_component
 ):
