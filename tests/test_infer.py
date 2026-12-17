@@ -366,6 +366,17 @@ def test_inference_discards_subsets(inference_method):
     assert_valid_grouping(res)
 
 
+@pytest.mark.parametrize("dtype", [bool, int, float])
+def test_proteotypicity_within_one_group(inference_method, dtype):
+    """Peptides shared only within one protein group are proteotypic."""
+    mat = csr_array([[1, 1], [1, 1]], dtype=dtype)
+
+    groups, proteotypic = inference_method(mat)
+
+    assert normalized_groups(groups) == [([0, 1], [0, 1])]
+    np.testing.assert_array_equal(proteotypic, [True, True])
+
+
 def test_inference_proteotypicity(inference_method):
     mat, peps, prots = build_sparse_graph(
         pl.from_records(
