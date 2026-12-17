@@ -274,8 +274,7 @@ def to_canonical(
         3. Duplicate entries are merged (via summation).
         4. Padding between strides is pruned.
 
-    If `A` is in canonical format to begin with, it is returned unmodified. Otherwise, `A` is modified in-place
-    and its reference is returned, unless ``copy=False``.
+    By default, if ``A`` is already in the requested format, it is canonicalized in place and returned.
 
     Copied from `geomcover <https://github.com/peekxc/geomcover/blob/master/src/geomcover/io.py>`_
     under Apache 2.0 license.
@@ -286,12 +285,14 @@ def to_canonical(
         form
             target form to convert `A`, such as "csc", "csr", "coo", etc.
         copy
-            whether to return a copy of array. By default, `A` is modified by reference.
+            Set to ``True`` to copy ``A`` before conversion and leave the original unchanged.
 
     Returns:
         sparse array in canonical form.
     """
     assert isinstance(form, str) and form.lower() in {'csc', 'csr', 'lil', 'dok', 'coo'}, f"Invalid form '{form}'; must be a format supported by SciPy."  # fmt: skip
+    if copy:
+        A = A.copy()
     A = getattr(A, "to" + form)()
     if hasattr(A, "has_sorted_indices"):
         ## https://stackoverflow.com/questions/28428063/what-does-csr-matrix-sort-indices-do
@@ -307,4 +308,4 @@ def to_canonical(
     assert (
         A.has_canonical_format
     ), "Failed to convert sparse matrix to canonical form"
-    return A.copy() if copy else A
+    return A

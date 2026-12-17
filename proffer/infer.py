@@ -376,15 +376,13 @@ def infer_sparse_conncomp(
                 requested_form,
                 "input format" if infer_form is None else "infer_form",
             )
-        # _to_canonical cleans CSR in place, even with copy=True. Copy before
-        # cleanup to avoid modifying the caller's matrix. Canonical CSR can
-        # still contain explicit zeros.
+        # Canonical CSR can still contain explicit zeros.
         if matrix.format != "csr":
             csr_mat = _to_canonical(matrix, "csr")
         elif matrix.has_canonical_format and np.all(matrix.data != 0):
             csr_mat = matrix
         else:
-            csr_mat = _to_canonical(matrix.copy(), "csr")
+            csr_mat = _to_canonical(matrix, "csr", copy=True)
         n_comp, row_labels, col_labels = _get_connected_components(csr_mat)
 
         row_order = np.argsort(row_labels, kind="stable")
