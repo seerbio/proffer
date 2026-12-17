@@ -824,7 +824,7 @@ def compute_proteotypicity(
 
     # 2. Multiply the peptide-to-protein graph by the group graph.
     # This will give a matrix with a row per peptide and a column per group.
-    pep_to_grp = mat @ grp_mat
+    pep_to_grp = mat.astype(bool, copy=False) @ grp_mat
 
     assert pep_to_grp.shape == (
         n_peps,
