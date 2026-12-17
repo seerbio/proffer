@@ -481,6 +481,25 @@ def test_infer_conncomp_invalid_weights(weights):
 
 
 @pytest.mark.parametrize(
+    "data, indices",
+    [
+        pytest.param([1, 1, 1], [1, 0, 1], id="unsorted"),
+        pytest.param([1, 1, 1], [0, 0, 1], id="duplicate"),
+        pytest.param([1, 0, 1], [0, 1, 1], id="explicit-zero"),
+    ],
+)
+def test_infer_conncomp_preserves_csr_storage(data, indices):
+    mat = csr_array((data, indices, [0, 2, 3]), shape=(2, 2))
+    original = mat.copy()
+
+    infer_sparse_conncomp(mat)
+
+    np.testing.assert_array_equal(mat.data, original.data)
+    np.testing.assert_array_equal(mat.indices, original.indices)
+    np.testing.assert_array_equal(mat.indptr, original.indptr)
+
+
+@pytest.mark.parametrize(
     "input_form, infer_form, parallel_kwargs, warns",
     [
         ("csr", None, None, False),
