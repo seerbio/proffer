@@ -56,3 +56,37 @@ release automatically using GitHub.
    automatically create a list of PRs since the last release.
 3. After creating the release, the package will be automatically built and
    deployed with the new version number.
+
+### Benchmarking inference
+
+From the repository root, install the `dev` extra for benchmarks and the
+`docs` extra for visualization. Pytest skips benchmarks by default.
+
+```shell
+python -m pytest -o addopts='' --benchmark-only --benchmark-save=solver-comparison
+```
+
+For memory measurements on Linux, use the saved JSON's filename stem for
+the CSV. For example, if pytest saved `0011_solver-comparison.json`, run
+
+```shell
+python -m scripts.profile_memory .benchmarks/0011_solver-comparison-end-to-end-memory.csv
+```
+
+This separate command needs no timing data. It refuses to overwrite files.
+For a quick check, append `--repeats 1 --sizes 1000`. The default is five
+repeats of both solvers on real data, using `len` at 1k, 8k, 32k and 64k
+precursors and the other three heuristics at the largest size.
+
+Each solver and input combination starts in a fresh Python process for
+each repeat. The first call is cold and the second reuses that process.
+An external sampler measures the entire process tree, including Joblib
+workers. The CSV records baseline (`rss0`, `pss0`) and sampled peak
+(`rss`, `pss`) memory in MiB. Prefer PSS for comparisons across processes
+because summed RSS counts shared pages repeatedly. Sampling can miss brief
+peaks. The `elapsed` column is cumulative time since profiling began.
+
+Open `docs/benchmark-viz.ipynb`, set `benchmark_path` and
+`memory_path` relative to `docs/`, restart the kernel, run all cells and
+save the outputs. With Pandoc installed, run `make -C docs html` to build
+the documentation.
