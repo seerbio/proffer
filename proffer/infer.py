@@ -75,7 +75,7 @@ def infer(
     weight_column : str | Expr, optional
         A column name or ``Expr`` giving peptide weights. All values must be finite and positive.
     use_max_weight : bool, optional
-        `True` if weights should be summed to give protein weights, or ``False`` to use the sum.
+        ``True`` to use the maximum peptide weight for each protein, or ``False`` to use the sum.
         Ignored unless ``weight_column`` is specified.
     reannotate : bool, optional
         If ``True``, use the specified FASTA to determine protein IDs for each peptide.
@@ -107,7 +107,7 @@ def infer(
 
         Additionally, when ``reannotate=True``, the following columns are added:
 
-        - ``all_proteins`: Column containing a list of all protein identifiers associated with each peptide
+        - ``all_proteins``: Column containing a list of all protein identifiers associated with each peptide
     """
     if weight_column is not None:
         weights_expr = (
@@ -231,7 +231,7 @@ def get_heuristic(
     weight_expr : polars.Expr
         ``Expr`` giving weights for each peptide row, or ``None`` to use equal weights
     use_max_weight : bool
-        ``True`` if weights should be summed to give protein weights, or ``False`` to use the sum.
+        ``True`` to use the maximum peptide weight for each protein, or ``False`` to use the sum.
     """
     if heuristic is None or heuristic == "len":
         return None, False
@@ -335,7 +335,7 @@ def infer_sparse_conncomp(
     Parameters
     ----------
     matrix : sparray
-        sparse array encoding peptides as rows and proteins as columns
+        Binary sparse array encoding peptides as rows and proteins as columns.
     weights : numpy.ndarray, optional
         array of peptide weights. If unspecified or ``None``, use equal weights for all peptides.
     use_max_weight : boolean
@@ -639,7 +639,7 @@ def infer_sparse_graph(
     Parameters
     ----------
     mat :
-        sparse array encoding peptides as rows and proteins as columns
+        Binary sparse array encoding peptides as rows and proteins as columns.
     weights :
         array of peptide weights. If unspecified or ``None``, use equal weights for all peptides.
     use_max_weight :
